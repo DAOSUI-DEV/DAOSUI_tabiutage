@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>running</title>
+<style>table { border-collapse: collapse; } td, th { border: 1px solid #999; padding: 2px 6px; text-align: right; }</style>
+</head>
+<body>
+<pre id="out"></pre>
+<div id="table"></div>
+<pre id="summary"></pre>
+<script src="mini-test.js"></script>
+<script src="../jinsei/content.js"></script>
+<script src="../jinsei/rules.js"></script>
+<script>
+'use strict';
+/* 人生道中すごろく：シミュレーション。全員が自分で選ぶ（選び方はランダム）として何試合も回し、
+   所要時間・逆転・お金の偏りが合格ラインに入るかを見る。
+   時間のモデル：ふつうの番 normalSec、選ぶ番は合計 choiceSec、宴会は partySec（1回休みは0秒）。
+   宴会の結果は ok 60%・pass 20%・skip 20%。 */
+const { test, ok } = MiniTest;
+const C = window.JinseiContent;
+const R = window.JinseiRules;
+const T = C.TIMING;
+
+const PLAYERS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+const MODES = [1, 2, 3, 5];
+const GAMES = 200;
+const MAX_ACTIONS = 2000;
+
+const pick = (arr, rand) => arr[Math.floor(rand() * arr.length)];
+const roll = rand => 1 + Math.floor(rand() * 10);
+const CHOICES = ['lane', 'job', 'house', 'invest', 'venture', 'bigbet'];
+
+/* 宴会マス：天の声がいればお題を選ぶ → 対決なら相手を選ぶ → 結果（ok 60%・pass 20%・skip 20%） */
+function partyAction(s, rand, base) {
+  const st = s.step, cur = base.by;
+  if (!st.topic) return { type: 'partyPick', by: pick(R.voices(s), rand), idx: Math.floor(rand() * st.cands.length), seed: base.seed };
+  const rivals = s.order.filter(id => id !== cur && !s.players[id].done);
+  if (st.kind === 'duel' && !st.target) return Object.assign({}, base, { type: 'partyTarget', target: pick(rivals, rand) });
+  const r = rand();
+  if (r < 0.2) return { type: 'partyResolve', by: cur, res: { skip: true }, timeout: true, for: cur, seed: base.seed };
+  const pass = r < 0.4;
+  switch (st.kind) {
+    case 'kanpai': return Object.assign({}, base, { type: 'partyResolve', res: { done: true } });
+    case 'duel': return Object.assign({}, base, { type: 'partyResolve', res: { winner: rand() < 0.5 ? cur : st.target } });
+    case 'seeno': {
+      const matched = s.order.filter(id => !s.players[id].done && rand() < 0.4);
+      return Object.assign({}, base, { type: 'partyResolve', res: { matched } });
+    }
+    default: {
+      if (pass) return Object.assign({}, base, { type: 'partyResolve', res: { pass: true } });
+      const others = s.order.filter(id => id !== cur);
+      return { type: 'partyResolve', by: pick(others, rand), res: { ok: true }, seed: base.seed };
+    }
+  }
+}
+function decide(s, rand) {
+  const pid = R.current(s), st = s.step;
+  const base = { by: pid, seed: 's' + Math.floor(rand() * 1e9) };
+  const a = t => Object.assign({ type: t }, base);
+  switch (st.k) {
+    case 'spin': return Object.assign(a('spin'), { roll: roll(rand) });
+    case 'lane': return Object.assign(a('lane'), { lane: rand() < 0.5 ? 'a' : 'b' });
+    case 'job': return Object.assign(a('job'), { jobId: st.change && rand() < 0.5 ? null : pick(st.cards, rand) });
+    case 'house': return Object.assign(a('house'), { houseId: rand() < 0.25 ? null : pick(st.cards, rand) });
+    case 'invest': return Object.assign(a('invest'), { num: rand() < 0.4 ? null : roll(rand) });
+    case 'venture': return Object.assign(a('venture'), { go: rand() < 0.5, roll: roll(rand) });
+    case 'bigbet': {
+      const amt = Math.floor(rand() * (st.max / st.unit + 1)) * st.unit;
+      return Object.assign(a('bigbet'), { amt, guess: rand() < 0.5 ? 'hi' : 'lo', roll: roll(rand) });
+    }
+    case 'party': return partyAction(s, rand, base);
+  }
+  throw new Error('step ' + st.k);
+}
+/* 最後の章に誰かが入った時の、いちばんお金が少ない人（現金−借金＋家の値段） */
+const worth = p => p.cash - p.debt + (p.house ? p.house.price : 0);
+
+function playOne(players, mode, seed, c) {
+  const rand = R.rng(seed);
+  let s = R.newState({ code: 'SIM', seed, hostId: 'P0', hostName: 'p0' }, c);
+  for (let i = 1; i < players; i++) s = R.apply(s, { type: 'join', by: 'P' + i, id: 'P' + i, name: 'p' + i }, c);
+  s = R.apply(s, { type: 'setup', by: 'P0', mode }, c);
+  s = R.apply(s, { type: 'start', by: 'P0', seed }, c);
+  const board = R.boardOf(s, c), lastFrom = board.chapters[board.chapters.length - 1].from;
+  let sec = 0, n = 0, worst = null;
+  while (s.phase === 'play' && n < MAX_ACTIONS) {
+    const act = decide(s, rand);
+    if (act.type === 'spin') sec += T.normalSec;
+    if (CHOICES.includes(act.type)) sec += T.choiceSec - T.normalSec;
+    if (act.type === 'partyResolve') sec += T.partySec - T.normalSec;
+    s = R.apply(s, act, c);
+    n++;
+    if (!worst && s.order.some(id => s.players[id].pos >= lastFrom)) {
+      worst = s.order.slice().sort((i, j) => worth(s.players[i]) - worth(s.players[j]))[0];
+    }
+  }
+  const done = s.phase === 'result';
+  const totals = done ? s.order.map(id => s.players[id].final.total) : [];
+  const top = Math.max.apply(null, totals), bottom = Math.min.apply(null, totals);
+  return {
+    done, actions: n, minutes: sec / 60,
+    comeback: done && worst !== null && s.players[worst].final.rank === 1,
+    ratio: bottom > 0 ? top / bottom : Infinity,
+    negHalf: done && totals.filter(t => t < 0).length >= players / 2
+  };
+}
+
+const median = xs => { const a = xs.slice().sort((x, y) => x - y), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+let RESULTS = null;
+async function runAll() {
+  if (RESULTS) return RESULTS;
+  const res = {};
+  for (const m of MODES) for (const p of PLAYERS) {
+    const games = [];
+    for (let g = 0; g < GAMES; g++) games.push(playOne(p, m, 'sim/' + p + '/' + m + '/' + g, C));
+    res[p + '/' + m] = games;
+    await new Promise(r => setTimeout(r, 0));
+  }
+  RESULTS = res;
+  drawTable(res);
+  return res;
+}
+const allGames = (res, f) => Object.keys(res).filter(k => !f || f(k)).flatMap(k => res[k]);
+
+function drawTable(res) {
+  const rows = ['<table><tr><th>人数＼モード</th>' + MODES.map(m => '<th>' + m + '時間（分：中央値 最短〜最長、待合室の見込み）</th>').join('') + '</tr>'];
+  PLAYERS.forEach(p => {
+    rows.push('<tr><th>' + p + '人</th>' + MODES.map(m => {
+      const mins = res[p + '/' + m].map(g => g.minutes);
+      const est = R.estimateMinutes(R.buildBoard('sim/' + p + '/' + m + '/0', m, p, C), p, C);
+      return '<td>' + Math.round(median(mins)) + '（' + Math.round(Math.min.apply(null, mins)) + '〜' + Math.round(Math.max.apply(null, mins)) + '）見込み ' + Math.round(est) + '</td>';
+    }).join('') + '</tr>');
+  });
+  rows.push('</table>');
+  document.getElementById('table').innerHTML = rows.join('');
+  const all = allGames(res);
+  const cb = m => { const g = allGames(res, k => k.endsWith('/' + m)); return (100 * g.filter(x => x.comeback).length / g.length).toFixed(1) + '%'; };
+  document.getElementById('summary').textContent = [
+    '試合数 ' + all.length + '、最大の手数 ' + Math.max.apply(null, all.map(g => g.actions)),
+    '逆転（最後の章の入口で最下位→1位）：1時間 ' + cb(1) + '／2時間 ' + cb(2) + '／3時間 ' + cb(3) + '／5時間 ' + cb(5),
+    '1位÷最下位 の中央値 ' + median(all.map(g => g.ratio)).toFixed(2) + '（最下位が0以下の試合 ' + all.filter(g => g.ratio === Infinity).length + '）',
+    '半分以上がマイナスの試合 ' + (100 * all.filter(g => g.negHalf).length / all.length).toFixed(2) + '%',
+    'k = ' + T.k
+  ].join('\n');
+}
+
+test('全試合が全員ゴールまで終わる（1試合2000手以内）', async () => {
+  const res = await runAll();
+  const bad = allGames(res).filter(g => !g.done);
+  ok(bad.length === 0, bad.length + ' 試合が終わらない');
+});
+test('10人: 所要時間の中央値が目安の ±20%（4モード）', async () => {
+  const res = await runAll();
+  MODES.forEach(m => {
+    const med = median(res['10/' + m].map(g => g.minutes)), target = m * 60;
+    ok(med >= target * 0.8 && med <= target * 1.2, m + '時間モード：' + Math.round(med) + '分');
+  });
+});
+test('逆転: 最後の章に入った時の最下位が1位になる試合が 3% 以上（3・5時間モード）', async () => {
+  const res = await runAll();
+  [3, 5].forEach(m => {
+    const g = allGames(res, k => k.endsWith('/' + m));
+    const rate = g.filter(x => x.comeback).length / g.length;
+    ok(rate >= 0.03, m + '時間モード：' + (rate * 100).toFixed(1) + '%');
+  });
+});
+test('偏り: 1位と最下位の最終資産の比の中央値が 6 以下', async () => {
+  const med = median(allGames(await runAll()).map(g => g.ratio));
+  ok(med <= 6, med);
+});
+test('半分以上の人がマイナスで終わる試合が 5% 以下', async () => {
+  const all = allGames(await runAll());
+  const rate = all.filter(g => g.negHalf).length / all.length;
+  ok(rate <= 0.05, (rate * 100).toFixed(2) + '%');
+});
+
+MiniTest.run();
+</script>
+</body>
+</html>
