@@ -254,6 +254,25 @@ test('いるよ: 申し出が先に届いても、はじめての「いるよ」
   ok(j.isOnline('P1'), 'P2 から見て幹事はつながっている');
 });
 
+test('観戦（watch）: 状態は受け取るが、いるよ・進行・申し出を1つも送らない', async () => {
+  const w = await makeWorld();
+  const a = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  await w.settle();
+  const v = w.open('V1', { watch: true, store: memStore({ [SAVE_KEY]: lobby('P1') }) });   // 古い手元の保存があっても置き直さない
+  await w.settle();
+  await w.clock.advance(5000, w);
+  eq(v.state && v.state.seq, a.state.seq, '今の状態を受け取る');
+  eq(await v.write({ by: 'V1', type: 'setup', mode: 3 }), false, '書けない');
+  v.request({ k: 'join', name: 'みる' });
+  await w.clock.advance(60000, w);
+  ok(await a.write({ by: 'P1', type: 'setup', mode: 3 }));
+  await w.settle();
+  eq(v.state.room.mode, 3, '新しい進行も届く');
+  eq(w.bus.log.filter(e => e.by === v.tid).length, 0, '何も送っていない');
+  eq(a.isOnline('V1'), false, 'つながっている人に数えない');
+  eq(Object.keys(a.state.players).includes('V1'), false, '名簿に入らない');
+});
+
 test('いるよ: 開き直した人には、さっきまでいた人でも返事をする', async () => {
   const w = await makeWorld();
   const a = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });

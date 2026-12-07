@@ -282,6 +282,7 @@
     const now = opts.now || (() => Date.now());
     const timers = opts.timers || realTimers;
     const store = opts.store || localStore;
+    const watch = opts.watch === true;   // 観戦：受け取るだけ。進行も「いるよ」も申し出も送らない（名簿にも、つながっている人にも入らない）
     const saveKey = SAVE_PREFIX + code;
     const sec = Sec();
     const tm = { hb: null, restore: null, replace: null, auto: null, stuck: null, retry: null };
@@ -316,6 +317,7 @@
     const isQuiet = (sub, m) => sub === 'ev' && m.k === 'hi';
     const QOS = { state: 1, ev: 0, up: 1 };
     function publish(sub, obj, retain) {
+      if (watch) return Promise.resolve();
       const p = txChain.then(async () => {
         if (closed) return;
         const wire = await sec.seal(sub, obj);
@@ -337,7 +339,7 @@
 
     /* ===== 書く ===== */
     function write(action) {
-      if (closed || !state || !action) return Promise.resolve(false);
+      if (closed || watch || !state || !action) return Promise.resolve(false);
       const a = Object.assign({}, action, { at: now() });
       if (!R.canAct(state, a)) return Promise.resolve(false);
       let next;

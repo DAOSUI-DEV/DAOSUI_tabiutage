@@ -310,6 +310,20 @@ button{cursor:pointer;touch-action:manipulation}
 .disc .t1{fill:var(--on-ai)}
 .disc .t0{fill:var(--on-gold)}
 .disc .rim{fill:var(--surface)}
+
+/* 結果 */
+.winner{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 16px;border-radius:var(--r);background:var(--gold);color:var(--on-gold);text-align:center}
+.winner .wn{margin:0;font-family:var(--f-display);font-size:28px;line-height:1.3;word-break:break-all}
+.winner .wm{margin:0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.ranks .nm small+small{margin-top:2px}
+
+/* 観戦 */
+body.board .wrap{max-width:1100px}
+.bturn{font-size:22px;text-align:center}
+.bturn small{font-size:17px}
+.bcols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+@media (min-width:900px){.bcols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+#bMap .mc{width:34px;height:34px}
 </style>
 </head>
 <body>
@@ -465,10 +479,30 @@ button{cursor:pointer;touch-action:manipulation}
       <button class="lockpill dark js-log" type="button"><svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>暗号化中 ・ 通信ログ</button></p>
   </section>
 
-  <!-- 結果（画面は次の作業で作る） -->
+  <!-- 結果 -->
   <section id="sResult" class="screen" hidden>
-    <div class="stack center"><p class="eyebrow">結果</p><p class="big-title">全員の清算が終わった！</p></div>
-    <button class="btn wide ghost" type="button" data-home>はじめの画面へ</button>
+    <div class="stack center"><p class="eyebrow">結果・部屋 <span class="num" id="rCode">-----</span></p><h2 class="big-title" id="rTitle">全員の清算が終わった！</h2><p class="lead" id="rTime"></p></div>
+    <div class="winner" id="rWinner"></div>
+    <ol class="ranks" id="rRanks"></ol>
+    <p class="hint m0">最後のお金 ＝ 現金 ＋ 家の売値 ＋ ゴール順のボーナス − 借金×1.1</p>
+    <div class="panel" id="rTitleBox"><p class="panel-title">称号</p><ul class="textlog" id="rTitles"></ul></div>
+    <div class="panel" id="rPredBox" hidden><p class="panel-title">天の声の予想・答え合わせ</p><ul class="textlog" id="rPreds"></ul></div>
+    <button class="btn primary wide" id="rShare" type="button">結果をLINEなどで送る</button>
+    <button class="btn wide ghost" id="rClose" type="button">部屋を閉じる（はじめの画面へ）</button>
+  </section>
+
+  <!-- 観戦（盤・実況・順番を大きく。参加者には数えない） -->
+  <section id="sBoard" class="screen" hidden>
+    <div class="row"><p class="eyebrow m0">部屋 <span class="num" id="bCode">-----</span>・<span id="bWho">観戦中（参加者には数えない）</span></p><span class="spacer"></span><button class="btn sm" id="bExit" type="button">観戦をやめる</button></div>
+    <div class="turnbar bturn" id="bTurn"></div>
+    <div class="party" id="bParty" hidden></div>
+    <div class="bcols">
+      <div class="panel"><p class="panel-title">盤</p><div class="stack" id="bMap"></div></div>
+      <div class="stack">
+        <div class="panel live"><p class="panel-title">実況</p><p class="m0 gnow" id="bNow" aria-live="polite"></p><ul class="textlog" id="bLog"></ul></div>
+        <div class="panel"><p class="panel-title">順番</p><ul class="people2" id="bOrder"></ul></div>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -669,6 +703,11 @@ const seatStore = NET !== 'local' ? store : {
 };
 
 let room = null, S = null, CODE = '', KEY = '', PID = '';
+let WATCH = false, viewBoard = false;   // WATCH：観戦だけ（名簿に入らず何も送らない）／viewBoard：参加者が盤を大きく見ている
+const WATCH_KEY = 'tabi.jinsei.watch';   // 観戦中の部屋。タブを閉じたら忘れる（再読み込みでは戻れる）
+const MEM_STORE = { get: (k, d) => d, set() {}, del() {} };   // 観戦は手元に状態を保存しない（同じスマホの参加者の保存を上書きしない）
+const PEER_GRACE_MS = 25000;   // 観戦は「いるよ」を出さないので返事が来ない。みんなの合図（20秒ごと）を1回聞くまでは「つながってない」を出さない
+let watchSince = 0;
 let wasIn = false, stuck = false, findTimer = 0, joinTimer = 0, joinTries = 0, joinState = 'idle';
 
 /* ===== 通信ログ（このスマホのメモリの中だけ。party.html の Log を写した） ===== */
@@ -749,11 +788,24 @@ const parseRoomLink = text => {
   const m = String(text || '').match(/(?:#|^|\s)([A-Za-z0-9]{5})\.([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/);
   return m ? { code: m[1].toUpperCase(), key: m[2] } : null;
 };
-function roomLink() {
+function roomLink(board) {
   const q = new URLSearchParams({ openExternalBrowser: '1' });
   if (NET === 'local') q.set('net', 'local');
   if (params.get('broker')) q.set('broker', params.get('broker'));
+  if (board) q.set('view', 'board');
   return location.origin + location.pathname + '?' + q.toString() + '#' + CODE + '.' + KEY;
+}
+const watchSeat = {
+  get() { try { return parseRoomLink('#' + (sessionStorage.getItem(WATCH_KEY) || '')); } catch (e) { return null; } },
+  set(t) { try { sessionStorage.setItem(WATCH_KEY, t.code + '.' + t.key); } catch (e) { /* 覚えられなくても観戦はできる */ } },
+  del() { try { sessionStorage.removeItem(WATCH_KEY); } catch (e) { /* 使えない環境 */ } }
+};
+/* 観戦をやめたら ?view=board を外す（このあと貼ったリンクで観戦に入らないように） */
+function dropViewParam() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('view')) return;
+  q.delete('view');
+  try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '')); } catch (e) { /* 書きかえられなくても続ける */ }
 }
 function loadSession() {
   const s = seatStore.get(SESSION_KEY, null);
@@ -761,13 +813,14 @@ function loadSession() {
   if (!ok) { seatStore.del(SESSION_KEY); return null; }
   return s;
 }
-function saveSession() { if (room) seatStore.set(SESSION_KEY, { code: CODE, key: KEY, pid: PID, broker: room.url || '', at: Date.now() }); }
+function saveSession() { if (room && !WATCH) seatStore.set(SESSION_KEY, { code: CODE, key: KEY, pid: PID, broker: room.url || '', at: Date.now() }); }
 function startRoom(o) {
   stopRoom();
-  CODE = o.code; KEY = o.key; PID = o.pid; wasIn = false; joinState = 'idle'; joinTries = 0;
+  CODE = o.code; KEY = o.key; PID = o.pid; WATCH = !!o.watch; wasIn = false; joinState = 'idle'; joinTries = 0;
   resetGameView();
   const r = J.Room({
     transport: o.transport || J.makeTransport(NET, o.code), key: o.key, code: o.code, pid: o.pid, R, C, url: o.url, initial: o.initial,
+    watch: WATCH, store: WATCH ? MEM_STORE : undefined,
     onState: s => { if (room === r) onState(s); },
     onPeers: () => { if (room === r && S) render(); },
     onRequest: () => {},
@@ -781,8 +834,21 @@ function stopRoom() {
   clearTimeout(findTimer); clearTimeout(joinTimer); findTimer = 0; joinTimer = 0;
   if (room) { const r = room; room = null; r.close().catch(() => {}); }
   S = null; stuck = false; paintStuck(); net(false);
+  WATCH = false; viewBoard = false; document.body.classList.remove('board');
 }
-function forgetRoom() { seatStore.del(SESSION_KEY); stopRoom(); }
+function forgetRoom() { if (WATCH) watchSeat.del(); else seatStore.del(SESSION_KEY); stopRoom(); }
+/* 観戦：名簿に入らず、受け取るだけ（いるよ・申し出・進行を送らない）。席の保存は使わず、このタブにだけ覚える */
+function startWatch(t) {
+  if (!cryptoOk()) { toast('このブラウザでは暗号化が使えない。Safariを最新にしてね', 3500); home(); return; }
+  const b = brokerOf(t.code);
+  if (!b && NET !== 'local') { toast('リンクがちがうみたい。幹事にもう一度送ってもらってね', 3500); home(); return; }
+  watchSeat.set(t);
+  startRoom({ code: t.code, key: t.key, pid: 'W' + randomId(7), url: b ? b.url : undefined, watch: true });
+  watchSince = Date.now();
+  const r = room;
+  setTimeout(() => { if (room === r) render(); }, PEER_GRACE_MS + 100);   // 合図が来なかった人に「つながってない」を出す
+  waitForState();
+}
 
 async function createRoom() {
   const name = clipName($('#cName').value);
@@ -872,6 +938,7 @@ function onState(s) {
   const before = S;
   S = s;
   clearTimeout(findTimer); findTimer = 0;
+  if (WATCH) { onTransition(before, s); render(); return; }
   saveSession();
   if (S.players[PID]) { wasIn = true; joinState = 'idle'; clearTimeout(joinTimer); joinTimer = 0; }
   else if (wasIn) { toast('幹事が部屋から外したよ', 3500); forgetRoom(); home(); return; }
@@ -897,11 +964,17 @@ async function act(a) {
 /* ===== 画面を描く ===== */
 function render() {
   if (!S || !room) return;
-  const inRoom = !!S.players[PID];
+  const inRoom = !!S.players[PID], board = (WATCH || (viewBoard && inRoom && S.phase === 'play')) && S.phase !== 'result';
+  document.body.classList.toggle('board', board);
+  if (board) {
+    show('sBoard'); renderSpectator();
+    if (inRoom) turnTimer();   // 盤を見ている参加者も、お題の自動決定などの役目は続ける
+    return;
+  }
   if (S.phase === 'lobby') { show('sLobby'); renderLobby(); }
   if (S.phase !== 'play') document.title = '人生道中すごろく';
   if (S.phase === 'play') { if (inRoom) { show('sGame'); renderGame(); } else { show('sSeat'); renderSeat(); } }
-  else if (S.phase === 'result') { clearTimeout(gameTimer); show('sResult'); }
+  else if (S.phase === 'result') { clearTimeout(gameTimer); show('sResult'); renderResult(); }
 }
 const chaptersOf = mode => C.MODES[mode].map(id => C.CHAPTERS[id].title).join(' → ');
 const fmtMin = min => { const m = Math.max(5, Math.round(min / 5) * 5); return m >= 60 ? Math.floor(m / 60) + '時間' + (m % 60 ? (m % 60) + '分' : '') : m + '分'; };
@@ -1162,20 +1235,19 @@ function renderStrip(mine, cur) {
 }
 /* 実況：新しく起きたことを大きく（読み上げにも出す）、その前を小さく */
 const logLine = e => { const p = e.pid && S.players[e.pid]; return p && e.text.indexOf(p.name) !== 0 ? p.name + '：' + e.text : e.text; };
-function renderLive() {
+function renderLive(now = $('#gNow'), ul = $('#gLog'), oldMax = LIVE_OLD_MAX) {
   const L = S.log, sig = e => e.t + '|' + e.text;
   const i = logMark ? L.map(sig).lastIndexOf(logMark) : -1;
   const fresh = logMark && i >= 0 ? L.slice(i + 1) : L.slice(-1);
   if (L.length) logMark = sig(L[L.length - 1]);
   if (fresh.length) {
-    const shown = fresh.slice(-LIVE_NEW_MAX), now = $('#gNow');
+    const shown = fresh.slice(-LIVE_NEW_MAX);
     now.textContent = '';
     shown.forEach(e => now.append(h('span', {}, logLine(e))));
     liveCount = shown.length;
   }
-  const ul = $('#gLog');
   ul.textContent = '';
-  L.slice(0, Math.max(0, L.length - liveCount)).slice(-LIVE_OLD_MAX).reverse().forEach(e => ul.append(h('li', {}, logLine(e))));
+  L.slice(0, Math.max(0, L.length - liveCount)).slice(-oldMax).reverse().forEach(e => ul.append(h('li', {}, logLine(e))));
 }
 /* 自分だけに見える：職業・お金・借金・家・家族（お金はほかの人の画面には出さない） */
 function renderMine(mine) {
@@ -1477,7 +1549,7 @@ function onTransition(before, s) {
   if (s.phase === 'play' && s.step && s.step.k === 'party' && !(before.step && before.step.k === 'party')) Sound.ding();
   if (s.goals.length > before.goals.length) Sound.fanfare();
   const roll = rollIn(s.last);
-  if (!roll || wheelBusy || !S.players[PID]) return;
+  if (!roll || wheelBusy || !(S.players[PID] || WATCH)) return;
   const mover = R.current(before);
   wheelBusy = true;
   spinWheel(roll, mover ? before.players[mover].name : '').then(() => { wheelBusy = false; render(); });
@@ -1509,12 +1581,16 @@ function openPeople() {
 }
 function openMap() {
   if (!S || S.phase !== 'play') return;
-  const b = boardNow(), mine = S.players[PID], at = {};
+  const b = boardNow(), body = h('div', { class: 'stack' },
+    h('ul', { class: 'textlog' }, S.order.map(id => h('li', {}, nameOf(id) + '：' + whereText(b, S.players[id])))));
+  sheet('全体の地図', mapInto(body, S.players[PID] ? S.players[PID].pos : -1));
+}
+/* 盤全体：章ごとに、本線・2本の道・本線の順でマスを並べ、コマを置く（here は金の枠で囲むマス） */
+function mapInto(body, here) {
+  const b = boardNow(), at = {};
   S.order.forEach(id => { const q = S.players[id]; (at[q.pos] = at[q.pos] || []).push(id); });
-  const mc = i => { const c = b.cells[i]; return h('span', { class: 'mc t-' + c.t + (i === mine.pos ? ' here' : '') }, (at[i] || []).map(id => token(id)), CELL_INFO[c.t].m ? h('span', { class: 'ty' }, CELL_INFO[c.t].m) : null); };
-  const body = h('div', { class: 'stack' },
-    h('ul', { class: 'textlog' }, S.order.map(id => h('li', {}, nameOf(id) + '：' + whereText(b, S.players[id])))),
-    h('p', { class: 'hint m0' }, 'ス＝スタート・宴＝宴会・給＝給料日・分＝分かれ道・門＝門（必ず止まる）・転＝転職・投＝投資・独＝独立・ゴ＝ゴール。コマは名前の頭文字、金の枠が自分。'));
+  const mc = i => { const c = b.cells[i]; return h('span', { class: 'mc t-' + c.t + (i === here ? ' here' : '') }, (at[i] || []).map(id => token(id)), CELL_INFO[c.t].m ? h('span', { class: 'ty' }, CELL_INFO[c.t].m) : null); };
+  body.append(h('p', { class: 'hint m0' }, 'ス＝スタート・宴＝宴会・給＝給料日・分＝分かれ道・門＝門（必ず止まる）・転＝転職・投＝投資・独＝独立・ゴ＝ゴール。コマは名前の頭文字' + (here >= 0 ? '、金の枠が自分' : '') + '。'));
   b.chapters.forEach((ch, k) => {
     const def = C.CHAPTERS[ch.id], main1 = [], laneA = [], laneB = [], main2 = [];
     for (let i = ch.from; i <= ch.to; i++) {
@@ -1529,7 +1605,7 @@ function openMap() {
       h('div', { class: 'mrow', 'aria-hidden': 'true' }, h('span', { class: 'lab' }, def.branch.b.label), laneB.map(mc)),
       h('div', { class: 'mrow', 'aria-hidden': 'true' }, main2.map(mc))));
   });
-  sheet('全体の地図', body);
+  return body;
 }
 async function takeHostFlow() {
   if (await ask('幹事を引き継ぐ？（幹事のスマホが2分つながっていない）', { ok: '引き継ぐ' })) act({ type: 'takeHost' });
@@ -1556,7 +1632,10 @@ function openMenu() {
         item('最後まで自動にする（寝落ち・先に帰る時）', async () => { if (await ask('最後まで自動にする？ 順位には残る。戻ってきたら「席に戻る」で解除できる', { ok: '自動にする' })) act({ type: 'away', id: PID, mode: 'auto' }); }));
     } else list.append(item('席に戻る', () => act({ type: 'away', id: PID, mode: 'no' }), 'primary'));
   }
-  list.append(item('みんなの様子', openPeople), item('全体の地図', openMap), item('通信ログ', openLog));
+  list.append(item('みんなの様子', openPeople), item('全体の地図', openMap));
+  if (S.phase === 'play') list.append(item('観戦画面にする（盤を大きく）', () => { viewBoard = true; logMark = ''; render(); }),
+    item('観戦用のリンクをコピー（テレビやPCに映す）', () => copyText(roomLink(true))));
+  list.append(item('通信ログ', openLog));
   if (isHost && S.phase === 'play') {
     actives().filter(id => id !== PID).forEach(id => {
       const p = S.players[id], on = p.away === 'auto';
@@ -1570,6 +1649,124 @@ function openMenu() {
   list.append(item('効果音を' + (Sound.on ? 'オフにする' : 'オンにする'), () => { Sound.on = !Sound.on; toast(Sound.on ? '効果音オン' : '効果音オフ'); }),
     item('部屋を出る', leaveGame, 'ghost'));
   sheet('メニュー', list);
+}
+
+/* ===== 結果：順位・最後のお金の内訳・称号・予想の答え合わせ・遊んだ時間 ===== */
+const ranked = () => S.order.filter(id => S.players[id].final).sort((a, b) => S.players[a].final.rank - S.players[b].final.rank);
+function playTimeText() {
+  const ms = S.endedAt - S.startedAt;
+  if (!(S.startedAt > 0) || !(ms > 0)) return '';
+  const min = Math.max(1, Math.round(ms / 60000)), hh = Math.floor(min / 60), mm = min % 60;
+  return '遊んだ時間 ' + (hh ? hh + '時間' : '') + (mm || !hh ? mm + '分' : '');
+}
+const finishText = p => (p.done ? 'ゴール' + p.final.finish + '番目' : '途中で清算（' + p.final.finish + '番目あつかい）');
+/* 現金＋家の売値（売値のルーレットと倍率）＋ゴール順のボーナス−借金の返済 */
+function breakdownText(f) {
+  const x = f.parts, plus = ['現金' + yen(x.cash)];
+  if (x.saleRoll) plus.push('家' + yen(x.house) + '（売値ルーレット' + x.saleRoll + '→×' + C.HOUSE_SALE[x.saleRoll - 1] + '）');
+  if (x.bonus) plus.push('ボーナス' + yen(x.bonus));
+  return plus.join('＋') + (x.repay ? '−借金返済' + yen(x.repay) : '');
+}
+/* 天の声の予想の答え合わせ（rules.js の titles と同じ決め方：お金持ちは予想した時に残っていた人の中で、最後は清算の順） */
+function predictionLines() {
+  const ps = S.order.filter(id => S.players[id].final);
+  if (!ps.length) return [];
+  const lastId = ps.slice().sort((a, b) => S.players[b].final.finish - S.players[a].final.finish)[0];
+  const mark = (ok, right) => (ok ? '（当たり）' : '（はずれ・正解は' + nameOf(right) + '）');
+  return S.goals.filter(id => S.predictions[id]).map(id => {
+    const pr = S.predictions[id], among = (pr.among || []).filter(x => S.players[x] && S.players[x].final);
+    const richest = among.sort((a, b) => S.players[a].final.rank - S.players[b].final.rank)[0];
+    return nameOf(id) + '：いちばんお金持ち＝' + nameOf(pr.richest) + mark(pr.richest === richest, richest) + '／最後にゴール＝' + nameOf(pr.last) + mark(pr.last === lastId, lastId);
+  });
+}
+function renderResult() {
+  const ids = ranked(), top = ids.length ? S.players[ids[0]] : null;
+  $('#rCode').textContent = CODE;
+  $('#rTitle').textContent = S.order.some(id => !S.players[id].done) ? 'ここで清算した！' : '全員の清算が終わった！';
+  $('#rTime').textContent = playTimeText();
+  const w = $('#rWinner');
+  w.textContent = '';
+  w.hidden = !top;
+  if (top) put(w, h('p', { class: 'm0' }, 'いちばんお金持ち'), h('p', { class: 'wn' }, top.name), h('p', { class: 'wm' }, yen(top.final.total)));
+  const ol = $('#rRanks');
+  ol.textContent = '';
+  ids.forEach(id => {
+    const p = S.players[id], f = p.final, j = jobOf(p.job);
+    ol.append(h('li', { class: f.rank === 1 ? 'top' : null },
+      h('span', { class: 'pos' }, f.rank + '位'),
+      h('span', { class: 'nm' }, p.name, h('small', {}, finishText(p) + '・' + (j ? j.name : '職業なし') + '・家：' + houseName(p)), h('small', {}, breakdownText(f))),
+      h('span', { class: 'sc' }, yen(f.total))));
+  });
+  const ts = R.titles(S, C), tl = $('#rTitles');
+  tl.textContent = '';
+  if (ts.length) ts.forEach(t => tl.append(h('li', {}, h('b', {}, t.name), '：' + nameOf(t.pid) + '（' + t.text + '）')));
+  else tl.append(h('li', {}, '今回は該当なし'));
+  const preds = predictionLines(), pl = $('#rPreds');
+  pl.textContent = '';
+  $('#rPredBox').hidden = !preds.length;
+  preds.forEach(t => pl.append(h('li', {}, t)));
+}
+function resultShareText() {
+  const lines = ranked().map(id => { const p = S.players[id]; return p.final.rank + '位 ' + p.name + '　' + yen(p.final.total); });
+  const ts = R.titles(S, C).map(t => t.name + '：' + nameOf(t.pid));
+  return ['人生道中すごろくの結果！'].concat(lines, ts, [playTimeText()]).filter(Boolean).join('\n');
+}
+
+/* ===== 観戦画面：盤全体・実況・順番・「次は◯◯さん」を大きく。お金は出さない ===== */
+const BOARD_LOG_MAX = 8;   // 観戦画面の実況は、前のできごとを多めに出す
+function renderSpectator() {
+  if (wheelBusy) return;   // ルーレットが止まってから描く
+  const inRoom = !!S.players[PID], lobby = S.phase === 'lobby', ids = lobby ? Object.keys(S.players) : S.order;
+  const cur = lobby ? null : R.current(S), bar = $('#bTurn');
+  $('#bCode').textContent = CODE;
+  $('#bWho').textContent = inRoom ? '盤を大きく表示中' : '観戦中（参加者には数えない）';
+  $('#bExit').textContent = inRoom ? '自分の画面に戻る' : '観戦をやめる';
+  bar.textContent = '';
+  bar.className = 'turnbar bturn';
+  let myTurn = false;
+  if (lobby) put(bar, '始まるのを待ってる', h('small', {}, '今 ' + ids.length + '人が待合室にいる'));
+  else if (cur) {
+    const p = S.players[cur], nx = nextUp(cur);
+    myTurn = cur === PID && p.away === 'no';
+    if (myTurn) bar.classList.add('mine');
+    put(bar, myTurn ? 'あなたの番！（「自分の画面に戻る」で操作）' : '今は ' + p.name + ' の番' + (p.away !== 'no' ? '（自動で進む）' : ''),
+      nx ? h('small', {}, '次は ' + nameOf(nx) + ' さん') : null);
+  }
+  if (myTurn && prevCur !== PID) Sound.ding();
+  prevCur = cur;
+  document.title = myTurn ? '●あなたの番｜人生道中すごろく' : '人生道中すごろく（観戦）';
+  renderBoardParty(cur);
+  const map = $('#bMap');
+  map.textContent = '';
+  if (lobby) map.append(h('p', { class: 'empty m0' }, '始まると盤が出るよ'));
+  else mapInto(map, inRoom ? S.players[PID].pos : -1);
+  renderLive($('#bNow'), $('#bLog'), BOARD_LOG_MAX);
+  const b = lobby ? null : boardNow(), ul = $('#bOrder'), heard = !WATCH || Date.now() - watchSince >= PEER_GRACE_MS;
+  ul.textContent = '';
+  ids.forEach(id => {
+    const p = S.players[id], tags = [];
+    if (id === S.room.hostId) tags.push('幹事');
+    if (id === cur) tags.push('今の番');
+    if (p.done) tags.push('天の声');
+    if (p.away === 'away') tags.push('席を外してる');
+    if (p.away === 'auto') tags.push('最後まで自動');
+    if (p.skip) tags.push('1回休み');
+    if (heard && !room.isOnline(id)) tags.push('つながってない');
+    ul.append(h('li', {}, lobby ? null : token(id), h('span', { class: 'nm' }, p.name, tags.map(t => h('span', { class: 'chip' }, t))),
+      b ? h('span', { class: 'dt' }, whereText(b, p)) : null));
+  });
+}
+/* 宴会マスのお題を大きく（観戦画面にはボタンを出さない） */
+function renderBoardParty(cur) {
+  const box = $('#bParty'), st = S.step, on = !!(cur && st && st.k === 'party');
+  box.hidden = !on;
+  box.textContent = '';
+  if (!on) return;
+  const lander = nameOf(cur);
+  put(box, h('p', { class: 'eyebrow' }, '宴会マス・' + C.PARTY.kinds[st.kind].label), h('p', { class: 'm0' }, lander + ' が止まった'),
+    h('p', { class: 'topic' }, st.topic ? st.topic.text : '天の声がお題を選んでる…'),
+    st.kind === 'duel' && st.target ? h('p', { class: 'h3' }, lander + ' 対 ' + nameOf(st.target)) : null,
+    st.topic ? h('p', { class: 'paynote' }, payNote(st.kind)) : null);
 }
 
 /* ===== はじめの画面 ===== */
@@ -1631,7 +1828,7 @@ function bindButtons() {
   });
   $('#resumeBtn').addEventListener('click', () => resume());
   $$('[data-home]').forEach(b => b.addEventListener('click', () => { stopRoom(); home(); }));
-  $('#wCancel').addEventListener('click', () => { forgetRoom(); home(); });
+  $('#wCancel').addEventListener('click', () => { forgetRoom(); dropViewParam(); home(); });
   $('#seatCancel').addEventListener('click', () => { forgetRoom(); home(); });
   $('#seatNew').addEventListener('click', () => { if (joinState !== 'asking') { joinState = 'idle'; requestJoin(); render(); } });
   $('#lJoinRetry').addEventListener('click', () => { joinState = 'idle'; requestJoin(); render(); });
@@ -1647,6 +1844,12 @@ function bindButtons() {
   $('#gMenu').addEventListener('click', openMenu);
   $('#gHostTake').addEventListener('click', takeHostFlow);
   $('#gBack').addEventListener('click', e => press(e.currentTarget, () => act({ type: 'away', id: PID, mode: 'no' })));
+  $('#rShare').addEventListener('click', () => { if (S && S.phase === 'result') shareText(resultShareText()); });
+  $('#rClose').addEventListener('click', () => { forgetRoom(); dropViewParam(); home(); });
+  $('#bExit').addEventListener('click', () => {
+    if (WATCH) { forgetRoom(); dropViewParam(); home(); return; }
+    viewBoard = false; logMark = ''; render();
+  });
   /* スリープから戻ったら描き直す（止まっていたタイマーも組み直す） */
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && room) render(); });
   $('#switchBtn').addEventListener('click', async () => {
@@ -1662,15 +1865,19 @@ function bindButtons() {
 function fromLink(first) {
   const hash = location.hash || '';
   if (hash.length > 1) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 書きかえられなくても続ける */ } }
-  const t = parseRoomLink(hash);
+  const t = parseRoomLink(hash), board = new URLSearchParams(location.search).get('view') === 'board';
   if (t && !inFrame) {
     if (room && CODE === t.code) return;
+    if (board) { startWatch(t); return; }
     const ses = loadSession();
     if (ses && ses.code === t.code && ses.key === t.key) { resume(ses); return; }
     openJoin(t);
     if (me.name) $('#jName').focus();
     return;
   }
+  /* 観戦のタブを再読み込みした時は、このタブで見ていた部屋に戻る */
+  const w = first && board && !inFrame ? watchSeat.get() : null;
+  if (w) { startWatch(w); return; }
   if (first) home();
 }
 function boot() {
