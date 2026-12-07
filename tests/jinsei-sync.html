@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>running</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script src="mini-test.js"></script>
+<script src="../jinsei/content.js"></script>
+<script src="../jinsei/rules.js"></script>
+<script src="../jinsei/sync.js"></script>
+<script>
+'use strict';
+/* 人生道中すごろく：通信のテスト。FakeBus（中継サーバーの代わり）と、差し替えた時計で動かす。
+   暗号化は本物（AES-GCM）を通す。 */
+const { test, eq, ok } = MiniTest;
+const C = window.JinseiContent;
+const R = window.JinseiRules;
+const S = window.JinseiSync;
+const CODE = 'T7ROOM';
+const SAVE_KEY = 'tabi.jinsei.state.' + CODE;
+
+const lobby = host => R.newState({ code: CODE, seed: 'seed7', hostId: host, hostName: 'かんじ' }, C);
+const joined = (s, ids) => ids.reduce((st, id) => R.apply(st, { type: 'join', by: id, id, name: 'な' + id }, C), s);
+/* 手元の保存（localStorage の代わり）。値は JSON の文字列で持つ */
+function memStore(init) {
+  const m = new Map(Object.entries(init || {}).map(([k, v]) => [k, JSON.stringify(v)]));
+  return { get: (k, d) => (m.has(k) ? JSON.parse(m.get(k)) : d), set: (k, v) => { m.set(k, JSON.stringify(v)); return true; } };
+}
+/* 差し替えた時計：advance するまで時間は進まない */
+function FakeClock() {
+  let t = 1e12;
+  const q = [];
+  const after = (ms, fn) => { const e = { at: t + ms, fn }; q.push(e); return () => { e.dead = true; }; };
+  return {
+    now: () => t,
+    timers: {
+      after,
+      every(ms, fn) { let cancel = null; const loop = () => { cancel = after(ms, loop); fn(); }; cancel = after(ms, loop); return () => cancel(); }
+    },
+    async advance(ms, world) {
+      const end = t + ms;
+      for (;;) {
+        const due = q.filter(e => !e.dead && e.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        t = due.at; due.dead = true; due.fn();
+        await world.settle();
+      }
+      t = end;
+      await world.settle();
+    }
+  };
+}
+/* 1つの部屋（バス・時計・鍵）と、そこにつなぐスマホたち */
+async function makeWorld() {
+  const bus = S.FakeBus(), clock = FakeClock(), key = S.newKey(), rooms = [];
+  const sec = S.Sec();
+  await sec.use(key);
+  const w = {
+    bus, clock, key, sec, rooms, stateTopic: sec.root + '/b', evTopic: sec.root + '/c',
+    open(pid, extra) {
+      const transport = bus.transport();
+      const logs = [], states = [], status = [], peers = [];
+      const store = (extra && extra.store) || memStore();
+      const room = S.Room(Object.assign({
+        transport, key, code: CODE, pid, R, C, store, now: clock.now, timers: clock.timers,
+        onState: s => states.push(s), onPeers: ids => peers.push(ids), onRequest: () => {},
+        onStatus: k => status.push(k), onLog: e => logs.push(e)
+      }, extra));
+      Object.assign(room, { tid: transport.id, logs, states, status, peers, store, me: pid });
+      rooms.push(room);
+      return room;
+    },
+    /* 送受信がすべて終わるまで待つ */
+    async settle() {
+      for (let i = 0; i < 200; i++) {
+        const before = bus.stats.sent + '/' + bus.stats.delivered;
+        await Promise.all(rooms.map(r => r.idle()));
+        await new Promise(r => setTimeout(r, 0));
+        await Promise.all(rooms.map(r => r.idle()));
+        if (before === bus.stats.sent + '/' + bus.stats.delivered) return;
+      }
+      throw new Error('settle: 終わらない');
+    },
+    /* 部屋の鍵を持つ別の送り手から、進行を直接送る */
+    async inject(obj, retain) {
+      const t = bus.transport();
+      await t.connect();
+      t.publish(w.stateTopic, await sec.seal('state', obj), { retain: !!retain, qos: 1 });
+      await w.settle();
+    },
+    async retainedState() {
+      const wire = bus.retained(w.stateTopic);
+      return wire ? (await sec.open('state', wire)).msg.d : null;
+    },
+    stateSentBy: (room, from) => bus.log.slice(from || 0).filter(e => e.by === room.tid && e.topic === w.stateTopic).length
+  };
+  return w;
+}
+const withSeq = (s, seq, writer, more) => Object.assign(s, { seq, writer }, more || {});
+async function threePlayers() {
+  const w = await makeWorld();
+  const ids = ['P1', 'P2', 'P3'];
+  const rs = [w.open('P1', { initial: joined(lobby('P1'), ['P2', 'P3']) })];
+  await w.settle();
+  rs.push(w.open('P2'), w.open('P3'));
+  await w.settle();
+  const roomOf = pid => rs[ids.indexOf(pid)];
+  return { w, rs, ids, roomOf };
+}
+
+test('write: seq が1増え、writer=自分、last=操作、retained に置かれる', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const b = w.open('P2');
+  await w.settle();
+  eq(b.state && b.state.seq, 0, '後から来た人は retained から受け取る');
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 3 }), 'write は true');
+  await w.settle();
+  eq([h.state.seq, h.state.writer, h.state.last.type, h.state.room.mode], [1, 'P1', 'setup', 3]);
+  const r = await w.retainedState();
+  eq([r.seq, r.writer, r.last.type], [1, 'P1', 'setup'], 'retained');
+  eq([b.state.seq, b.state.room.mode], [1, 3], '相手にも届く');
+  eq(h.store.get(SAVE_KEY).seq, 1, '手元にも保存');
+  eq(await h.write({ type: 'start', by: 'P2' }), false, '決まりに合わない操作は書かない');
+  eq(h.state.seq, 1);
+});
+
+test('受信: seq が大きい状態だけ採用する', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  await h.write({ type: 'setup', by: 'P1', mode: 3 });
+  await w.settle();
+  await w.inject(withSeq(lobby('P1'), 0, 'P0'));
+  eq([h.state.seq, h.state.room.mode], [1, 3], '古い状態は使わない');
+  const newer = withSeq(lobby('P1'), 5, 'P9');
+  newer.room.mode = 5;
+  await w.inject(newer);
+  eq([h.state.seq, h.state.writer, h.state.room.mode], [5, 'P9', 5], '新しい状態を使う');
+});
+
+test('受信: seq が1だけ大きく last が canAct=false なら無視', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  await w.settle();
+  const bad = withSeq(joined(lobby('P1'), ['P2']), 1, 'P0', { last: { type: 'start', by: 'P2' } });
+  bad.room.mode = 5;
+  await w.inject(bad);
+  eq([h.state.seq, h.state.room.mode], [0, 2], '幹事でない人の「開始」は無視');
+  ok(h.logs.some(e => e.dir === 'ng' && e.sub === 'state'), '通信ログに「無視」が残る');
+  const good = withSeq(joined(lobby('P1'), ['P2']), 1, 'P0', { last: { type: 'setup', by: 'P1', mode: 5 } });
+  good.room.mode = 5;
+  await w.inject(good);
+  eq([h.state.seq, h.state.room.mode], [1, 5], '決まりに合う操作なら使う');
+});
+
+test('衝突: 同じ seq なら writer の小さい方が勝ち、全員がそれにそろう', async () => {
+  const { w, rs, roomOf } = await threePlayers();
+  const pa = roomOf('P1').write({ type: 'setup', by: 'P1', mode: 3 });
+  const pb = roomOf('P2').write({ type: 'leave', by: 'P2', id: 'P2' });
+  ok(await pa, 'P1 が書いた');
+  ok(await pb, 'P2 も書いた');
+  await w.settle();
+  rs.forEach(r => eq([r.state.seq, r.state.writer, r.state.room.mode, !!r.state.players.P2], [1, 'P1', 3, true], r.me));
+  ok(roomOf('P2').status.includes('clash'), '負けた P2 に「もう一度押してね」');
+  ok(!roomOf('P1').status.includes('clash'), '勝った P1 には出ない');
+  ok(!roomOf('P3').status.includes('clash'), '書いていない P3 には出ない');
+});
+
+test('衝突: 勝った側を書いたスマホが retained を置き直す', async () => {
+  const { w, roomOf } = await threePlayers();
+  w.bus.hold(true);   // 届くのを止めて、2台が同じ seq を書いた状況を作る
+  ok(await roomOf('P1').write({ type: 'setup', by: 'P1', mode: 3 }));
+  ok(await roomOf('P2').write({ type: 'leave', by: 'P2', id: 'P2' }));
+  const pre = await w.retainedState();
+  eq([pre.seq, pre.writer], [1, 'P2'], '前提：あとから置かれた負けの方がサーバーに残っている');
+  w.bus.hold(false);
+  await w.settle();
+  const r = await w.retainedState();
+  eq([r.seq, r.writer, r.room.mode], [1, 'P1', 3], '勝った方に置き直された');
+});
+
+test('復旧: retained が消えていたら、手元の保存（tabi.jinsei.state.<code>）を置き直す', async () => {
+  const w = await makeWorld();
+  const saved = withSeq(lobby('P1'), 5, 'P1');
+  const a = w.open('P1', { store: memStore({ [SAVE_KEY]: saved }) });
+  await w.settle();
+  eq(a.state && a.state.seq, 5, '手元の保存から始まる');
+  eq(w.bus.retained(w.stateTopic), undefined, 'すぐには置かない（サーバーの保存が届くのを待つ）');
+  await w.clock.advance(5000, w);
+  eq((await w.retainedState()).seq, 5, '置き直した');
+  const b = w.open('P2');
+  await w.settle();
+  eq(b.state && b.state.seq, 5, '後から来た人も受け取れる');
+});
+
+test('復旧: retained が新しければ、古い手元の保存で上書きしない', async () => {
+  const w = await makeWorld();
+  const newer = withSeq(lobby('P1'), 8, 'P2');
+  newer.room.mode = 5;
+  await w.inject(newer, true);
+  const a = w.open('P1', { store: memStore({ [SAVE_KEY]: withSeq(lobby('P1'), 5, 'P1') }) });
+  await w.settle();
+  await w.clock.advance(5000, w);
+  eq([a.state.seq, a.state.room.mode], [8, 5], 'サーバーの新しい方を使う');
+  eq((await w.retainedState()).seq, 8, 'サーバーはそのまま');
+  eq(a.store.get(SAVE_KEY).seq, 8, '手元の保存も新しくなる');
+  eq(w.stateSentBy(a), 0, '進行を送っていない');
+});
+
+test('いるよ: 20秒ごとに送り、60秒届かない人は isOnline=false', async () => {
+  const w = await makeWorld();
+  const a = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  const b = w.open('P2');
+  await w.settle();
+  ok(a.isOnline('P2') && b.isOnline('P1'), 'つないだらすぐ「いるよ」');
+  ok(a.isOnline('P1'), '自分はつながっている');
+  eq(a.isOnline('P9'), false, '知らない人');
+  const hiOf = r => w.bus.log.filter(e => e.by === r.tid && e.topic === w.evTopic).length;
+  const n0 = hiOf(b);
+  await w.clock.advance(60000, w);
+  eq(hiOf(b) - n0, 3, '20秒ごとに1回');
+  await b.close();
+  await w.clock.advance(59000, w);
+  ok(a.isOnline('P2'), '59秒ではまだつながっている扱い');
+  await w.clock.advance(2000, w);
+  eq(a.isOnline('P2'), false, '60秒届かなければつながっていない');
+  eq(a.peers[a.peers.length - 1], ['P1'], 'onPeers にも出る');
+});
+
+test('いるよ: 置き直された進行が届いても、書いた人をつながっている扱いにしない', async () => {
+  const { w, roomOf } = await threePlayers();
+  ok(await roomOf('P1').write({ type: 'setup', by: 'P1', mode: 3 }));
+  await w.settle();
+  const s1 = roomOf('P2').state;
+  await roomOf('P1').close();
+  await w.clock.advance(61000, w);
+  eq(roomOf('P3').isOnline('P1'), false, '前提：P1 は60秒届いていない');
+  await w.inject(s1);   // だれかが P1 の書いた進行を置き直した
+  eq(roomOf('P3').isOnline('P1'), false, 'P1 のスマホは寝たまま');
+});
+
+test('isCoordinator: 待合室は幹事、ゲーム中は今の番から順に、つながっていて席を外していない最初の人', async () => {
+  const { w, rs, ids, roomOf } = await threePlayers();
+  eq(rs.map(r => r.isCoordinator()), [true, false, false], '待合室は幹事');
+  ok(await roomOf('P1').write({ type: 'start', by: 'P1' }));
+  await w.settle();
+  const s = roomOf('P1').state, cur = R.current(s), i0 = s.order.indexOf(cur);
+  const at = k => s.order[(i0 + k) % s.order.length];
+  eq(rs.map(r => r.isCoordinator()), ids.map(id => id === cur), 'ゲーム中は今の番の人');
+  ok(await roomOf(at(1)).write({ type: 'away', by: at(1), id: at(1), mode: 'away' }), '次の人が席を外す');
+  await w.settle();
+  await roomOf(cur).close();
+  await w.clock.advance(61000, w);
+  eq([roomOf(at(1)).isCoordinator(), roomOf(at(2)).isCoordinator()], [false, true], 'つながっていない人・席を外した人をとばす');
+});
+
+test('参加の申し出: まとめ役だけが join を書く。同じ申し出が2回来ても1人', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const m = w.open('P2');
+  await w.settle();
+  m.request({ k: 'join', name: 'にこ' });
+  await w.settle();
+  eq(Object.keys(h.state.players).sort(), ['P1', 'P2']);
+  const j = w.open('P3');
+  await w.settle();
+  j.request({ k: 'join', name: 'みつ' });
+  j.request({ k: 'join', name: 'みつ' });
+  await w.settle();
+  [h, m, j].forEach(r => eq(Object.keys(r.state.players).sort(), ['P1', 'P2', 'P3'], r.me));
+  eq([h.state.seq, h.state.writer, h.state.players.P3.name], [2, 'P1', 'みつ'], '書いたのは幹事だけ・2回目では書かない');
+  eq(w.stateSentBy(m) + w.stateSentBy(j), 0, 'まとめ役でない人は書かない');
+});
+
+test('鍵がちがうメッセージは捨てる（通信ログに「開けなかった」）', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const bad = S.Sec();
+  await bad.use(S.newKey());
+  const t = w.bus.transport();
+  await t.connect();
+  t.publish(w.stateTopic, await bad.seal('state', withSeq(lobby('P1'), 9, 'P0')), { retain: false, qos: 1 });
+  await w.settle();
+  eq(h.state.seq, 0, '採用しない');
+  ok(h.logs.some(e => e.dir === 'ng' && e.sum.includes('開けなかった')), '通信ログに残る');
+});
+
+test('自動の番: write のあと今の番の人が away なら、書いた本人だけが autoAction を続けて書く', async () => {
+  const { w, rs, roomOf } = await threePlayers();
+  ok(await roomOf('P1').write({ type: 'start', by: 'P1' }));
+  await w.settle();
+  const s = roomOf('P1').state, cur = R.current(s), i0 = s.order.indexOf(cur);
+  const at = k => s.order[(i0 + k) % s.order.length];
+  ok(await roomOf(at(1)).write({ type: 'away', by: at(1), id: at(1), mode: 'auto' }), '次の人が「最後まで自動」');
+  await w.settle();
+  const me = roomOf(cur);
+  for (let i = 0; i < 20 && R.current(me.state) === cur; i++) {
+    ok(await me.write(R.proxyAction(me.state, C, R.rng('t12/' + i), cur)), '自分の番を進める');
+    await w.settle();
+  }
+  eq(R.current(me.state), at(1), '自動の人の番になった');
+  const seq0 = me.state.seq, mark = w.bus.log.length;
+  await w.clock.advance(1199, w);
+  eq(me.state.seq, seq0, '1.2秒たつまでは書かない');
+  w.bus.hold(true);   // 通信の遅れ：全員の時計が1.2秒進んでから届く。それでも書くのは直前の番の人だけ
+  await w.clock.advance(1, w);
+  w.bus.hold(false);
+  await w.settle();
+  ok(me.state.seq > seq0, '1.2秒で自動の番が進む');
+  for (let i = 0; i < 40 && R.current(me.state) === at(1); i++) await w.clock.advance(1200, w);
+  eq(R.current(me.state), at(2), '自動の番が終わって次の人へ');
+  const autos = me.states.filter(x => x.seq > seq0);
+  ok(autos.length >= 1 && autos.every(x => x.writer === cur && x.last.auto === true && x.last.by === at(1)), '自動の操作を書いたのは直前の番の人');
+  eq(rs.map(r => w.stateSentBy(r, mark) > 0), rs.map(r => r === me), 'ほかのスマホは書かない');
+  rs.forEach(r => eq(r.state.seq, me.state.seq, '全員そろう'));
+});
+
+MiniTest.run();
+</script>
+</body>
+</html>
