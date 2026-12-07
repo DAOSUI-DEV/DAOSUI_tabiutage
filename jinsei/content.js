@@ -20,7 +20,7 @@
     seishun: {
       id: 'seishun', title: '青春', partyRate: 0.3, paydayEvery: 0, specials: [],
       branch: {
-        a: { label: '修行の道', safe: false, extra: 3, cost: 50, mood: 'risky' },
+        a: { label: '修行の道', safe: false, extra: 3, cost: 50, mood: 'risky', mark: 'shugyo' },
         b: { label: 'すぐ働く道', safe: true, extra: 0, cost: 0, mood: 'calm' }
       },
       gate: { kind: 'job', text: '青春の門：職業を選ぶ' },

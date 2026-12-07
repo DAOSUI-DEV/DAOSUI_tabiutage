@@ -137,6 +137,204 @@ test('estimateMinutes: 少人数は上限のぶん目安より短くなる（4�
   ok(R.estimateMinutes(R.buildBoard('e', 5, 4, C), 4, C) < 300 * 0.8);
 });
 
+/* ===== Task 2：進む・止まる・お金 ===== */
+/* 全部のふつうのマスを同じ fx にした content（宴会マスは Task 4 まで何も起きない） */
+function oneFx(base, fx, laneFx) {
+  const c = JSON.parse(JSON.stringify(base));
+  Object.values(c.CHAPTERS).forEach(ch => {
+    ch.squares = [];
+    for (let i = 0; i < 50; i++) {
+      ch.squares.push({ id: ch.id + '-x' + i, text: 'x', fx }, { id: ch.id + '-r' + i, text: 'r', fx: laneFx || fx, mood: 'risky' }, { id: ch.id + '-c' + i, text: 'c', fx, mood: 'calm' });
+    }
+  });
+  return c;
+}
+/* 今の番の人を、本線のふつうのマスの1つ手前に置く（spin 1 でそのマスに止まる） */
+function atNormal(s, c) {
+  const b = R.boardOf(s, c || QUIET);
+  P(s).pos = before(b, x => x.t === 'normal' && !x.lane);
+  return s;
+}
+const QUIET = oneFx(C, []);
+/* n人で始めたところの State（固定シード）。mode は時間 */
+function mk(n, mode, c) {
+  let s = R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'n0' });
+  for (let i = 1; i < n; i++) s = R.apply(s, { type: 'join', by: 'P' + i, id: 'P' + i, name: 'n' + i }, c || QUIET);
+  s.room.mode = mode || 2;
+  return R.apply(s, { type: 'start', by: 'P0', seed: 'go' }, c || QUIET);
+}
+/* i+1 が条件に合い、i から1歩で行けるマス i を探す */
+function before(board, pred, from) {
+  for (let i = from || 0; i < board.cells.length - 1; i++) {
+    const c = board.cells[i];
+    if (c.t !== 'branch' && c.next[0] === i + 1 && pred(board.cells[i + 1], i + 1)) return i;
+  }
+  throw new Error('見つからない');
+}
+const cur = s => R.current(s);
+const P = (s, id) => s.players[id || cur(s)];
+const spin = (s, roll, c, extra) => R.apply(s, Object.assign({ type: 'spin', by: cur(s), roll, seed: 'r' + roll }, extra || {}), c || QUIET);
+
+test('join: 待合室で人が増える。同じ id は増えない', () => {
+  let s = R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'n0' });
+  s = R.apply(s, { type: 'join', by: 'P1', id: 'P1', name: 'n1' }, QUIET);
+  s = R.apply(s, { type: 'join', by: 'P1', id: 'P1', name: 'n1' }, QUIET);
+  eq(Object.keys(s.players).length, 2);
+});
+test('start: 2人未満は始められない', () => {
+  const s = R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'n0' });
+  throws(() => R.apply(s, { type: 'start', by: 'P0', seed: 'go' }, QUIET));
+});
+test('start: 幹事以外は始められない', () => {
+  let s = R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'n0' });
+  s = R.apply(s, { type: 'join', by: 'P1', id: 'P1', name: 'n1' }, QUIET);
+  throws(() => R.apply(s, { type: 'start', by: 'P1', seed: 'go' }, QUIET));
+});
+test('start: 順番はシードで決まり、全員 cash=100・pos=0・step=spin', () => {
+  const a = mk(5), b = mk(5);
+  eq(a.order, b.order);
+  eq(a.order.slice().sort(), ['P0', 'P1', 'P2', 'P3', 'P4']);
+  eq(a.phase, 'play'); eq(a.room.n, 5); eq(a.step, { k: 'spin' });
+  Object.values(a.players).forEach(p => { eq(p.cash, C.MONEY.start); eq(p.pos, 0); eq(p.debt, 0); });
+});
+test('spin: 1〜10 の整数以外は受け付けない', () => {
+  const s = mk(2);
+  [0, 11, 2.5, '3'].forEach(r => throws(() => spin(s, r), r));
+});
+test('spin: 出た数だけ進む（本線）', () => {
+  const s = spin(mk(2), 2);
+  eq(s.players[s.order[0]].pos, 2);
+});
+test('spin: 次の人の番になる', () => {
+  const s = mk(3), s2 = spin(s, 1);
+  eq(cur(s2), s.order[1]);
+});
+test('spin: 給料日は通過でももらえる（給料 − 上納金）', () => {
+  let s = mk(2, 2);
+  const b = R.boardOf(s, QUIET);
+  const i = before(b, c => c.t === 'payday', b.chapters[1].from);
+  const p = P(s); p.pos = i; p.salary = 30; p.upkeep = 2; p.job = 'test';
+  const next = b.cells[i + 1].next[0];
+  ok(b.cells[next].t !== 'branch' && b.cells[next].t !== 'gate', '給料日の次がふつう');
+  s = spin(s, 2);
+  eq(s.players[s.order[0]].pos, i + 2);
+  eq(s.players[s.order[0]].cash, 100 + 28);
+});
+test('spin: 門は出た数が残っていても止まる', () => {
+  let s = mk(2, 2);
+  const b = R.boardOf(s, QUIET);
+  const g = b.chapters[0].to;
+  P(s).pos = g - 2;
+  s = spin(s, 9);
+  eq(s.players[s.order[0]].pos, g);
+});
+test('spin: 分かれ道に着いたら step=lane、left に残りの歩数', () => {
+  let s = mk(2, 2);
+  const b = R.boardOf(s, QUIET);
+  const br = b.cells.findIndex(c => c.t === 'branch');
+  P(s).pos = br - 1;
+  s = spin(s, 4);
+  eq(P(s).pos, br);
+  eq(s.step, { k: 'lane', left: 3, at: br });
+  eq(cur(s), s.order[0], 'まだ同じ人の番');
+});
+test('lane: 選んだ道を残りの歩数だけ進む。修行の道は shugyo=true と学費', () => {
+  let s = mk(2, 2);
+  const b = R.boardOf(s, QUIET);
+  const br = b.cells.findIndex(c => c.t === 'branch');
+  const me = cur(s);
+  P(s).pos = br - 1;
+  s = spin(s, 4);
+  s = R.apply(s, { type: 'lane', by: me, lane: 'a', seed: 'l' }, QUIET);
+  eq(s.players[me].pos, b.cells[br].next[0] + 2);
+  eq(s.players[me].shugyo, true);
+  eq(s.players[me].cash, 100 - C.CHAPTERS.seishun.branch.a.cost);
+  eq(s.step, { k: 'spin' }); eq(cur(s), s.order[1]);
+});
+test('lane: 分かれ道ぴったりに止まったら、選んだ道は次の番に使う', () => {
+  let s = mk(2, 2);
+  const b = R.boardOf(s, QUIET);
+  const br = b.cells.findIndex(c => c.t === 'branch');
+  const me = cur(s);
+  P(s).pos = br - 1;
+  s = spin(s, 1);
+  eq(s.step, { k: 'lane', left: 0, at: br });
+  s = R.apply(s, { type: 'lane', by: me, lane: 'b', seed: 'l' }, QUIET);
+  eq(s.players[me].pos, br);
+  s = spin(s, 1);   // 相手の番
+  s = spin(s, 1);   // 自分の番：b の道へ
+  eq(s.players[me].pos, b.cells[br].next[1]);
+});
+test('fx pay: 足りない時は100万円単位で借金して払う', () => {
+  const c = oneFx(C, [{ k: 'pay', amt: 250 }]);
+  let s = atNormal(mk(2, 2, c), c);
+  P(s).cash = 30;
+  s = spin(s, 1, c);
+  const p = s.players[s.order[0]];
+  eq(p.debt, 300); eq(p.cash, 80);
+});
+test('fx skip: 次の自分の番は飛ばされ、skip が1減る', () => {
+  const c = oneFx(C, [{ k: 'skip', n: 1 }]);
+  let s = atNormal(mk(2, 2, c), c);
+  const [a, bb] = s.order;
+  s = spin(s, 1, c);          // a がマスに止まる → 1回休み
+  eq(s.players[a].skip, 1);
+  s.players[bb].skip = 0;
+  s = R.apply(s, { type: 'spin', by: bb, roll: 1, seed: 'x' }, QUIET);   // b の番（QUIET で b は休まない）
+  eq(cur(s), bb, 'a は休みなので b の番');
+  eq(s.players[a].skip, 0);
+});
+test('fx move: 戻る時は来た道を戻る（分かれ道で止まらない）', () => {
+  const c = oneFx(C, [], [{ k: 'move', n: -2 }]);
+  let s = mk(2, 2, c);
+  const b = R.boardOf(s, c);
+  const br = b.cells.findIndex(x => x.t === 'branch');
+  const me = cur(s);
+  P(s).pos = br - 1;
+  s = spin(s, 4, c);
+  s = R.apply(s, { type: 'lane', by: me, lane: 'a', seed: 'l' }, c);
+  eq(s.players[me].pos, b.cells[br].next[0], 'a の道の先頭まで戻る');
+});
+test('fx fromAll: ゴール済みの人からは取らない', () => {
+  const c = oneFx(C, [{ k: 'fromAll', amt: 10 }]);
+  let s = atNormal(mk(3, 2, c), c);
+  const [a, bb, cc] = s.order;
+  s.players[cc].done = true;
+  s = spin(s, 1, c);
+  eq(s.players[a].cash, 110); eq(s.players[bb].cash, 90); eq(s.players[cc].cash, 100);
+});
+test('ゴール: done=true、goals に入り、次の人の番へ', () => {
+  let s = mk(3, 1);
+  const b = R.boardOf(s, QUIET);
+  const me = cur(s);
+  P(s).pos = b.goal - 1;   // ゴールの手前は最後の門
+  s = spin(s, 5);
+  eq(s.players[me].pos, b.goal); eq(s.players[me].done, true); eq(s.goals, [me]);
+  eq(cur(s), s.order[1]);
+});
+test('ゴール済みの人の番は来ない', () => {
+  let s = mk(3, 1);
+  const [a, bb, cc] = s.order;
+  s.players[bb].done = true;
+  s = spin(s, 1);
+  eq(cur(s), cc);
+});
+test('log: 直近30件だけ残る', () => {
+  let s = mk(2, 5);
+  for (let i = 0; i < 40; i++) s = s.step.k === 'lane' ? R.apply(s, { type: 'lane', by: cur(s), lane: 'b', seed: 'l' }, QUIET) : spin(s, 1);
+  ok(s.log.length <= C.LIMITS.logMax, s.log.length);
+  ok(s.log.length > 0);
+});
+test('apply は元の state を変えない', () => {
+  const s = mk(2), before = JSON.stringify(s);
+  spin(s, 3);
+  eq(JSON.stringify(s), before);
+});
+test('seq は apply では変えない（通信側で増やす）', () => {
+  const s = mk(2);
+  eq(spin(s, 3).seq, s.seq);
+});
+
 MiniTest.run();
 </script>
 </body>

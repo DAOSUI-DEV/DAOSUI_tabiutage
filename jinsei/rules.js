@@ -101,7 +101,8 @@
     ids.forEach(id => {
       const ch = C.CHAPTERS[id];
       const rand = rng(seed + '/' + id);
-      const draw = makeDeck(ch.squares, rand);
+      // 文言の配り方は別の乱数にする（文言の数が変わっても盤の並びは変わらない）
+      const draw = makeDeck(ch.squares, rng(seed + '/' + id + '/deck'));
       const laneLen = { a: LANE + ch.branch.a.extra, b: LANE + ch.branch.b.extra };
       const fill = L - LANE - 2;   // 本線のマス数（分かれ道1・安全な道 LANE・門1 を除く）
       const before = Math.floor(fill / 2);
@@ -145,5 +146,231 @@
     return { cells, goal, chapters: chapters.map(c => ({ id: c.id, from: c.from, to: c.to })), dist };
   }
 
-  root.JinseiRules = { RuleError, rng, chapterLen, buildBoard, estimateMinutes };
+  /* ===== 状態 ===== */
+  const ROLL_MIN = 1, ROLL_MAX = 10;
+  const TRAIL_MAX = 12;   // 戻るマスのために覚えておく、通ったマスの数
+
+  const boardCache = new WeakMap();
+  function boardOf(state, C) {
+    if (!boardCache.has(C)) boardCache.set(C, new Map());
+    const m = boardCache.get(C), key = state.room.seed + '|' + state.room.mode + '|' + state.room.n;
+    if (!m.has(key)) m.set(key, buildBoard(state.room.seed, state.room.mode, state.room.n, C));
+    return m.get(key);
+  }
+  const squareCache = new WeakMap();
+  function squareDef(C, id) {
+    if (!squareCache.has(C)) {
+      const m = new Map();
+      Object.values(C.CHAPTERS).forEach(ch => ch.squares.forEach(s => m.set(s.id, s)));
+      squareCache.set(C, m);
+    }
+    return squareCache.get(C).get(id);
+  }
+
+  function newPlayer(id, name) {
+    return {
+      id, name, pos: 0, cash: 0, debt: 0, job: null, salary: 0, shugyo: false, married: false, kids: 0, pets: 0,
+      house: null, skip: 0, upkeep: 0, away: 'no', done: false, late: false, final: null, lane: null, trail: [0]
+    };
+  }
+  function newState({ code, seed, hostId, hostName }) {
+    return {
+      v: 1, seq: 0, writer: '', at: 0, last: null,
+      room: { code, seed, hostId, mode: 2, renai: true, custom: [], n: 0 },
+      phase: 'lobby', order: [], turn: 0, step: null,
+      players: { [hostId]: newPlayer(hostId, hostName) },
+      invest: {}, goals: [], predictions: {}, log: [], stats: {}, startedAt: 0, endedAt: 0
+    };
+  }
+  const current = s => (s.phase === 'play' ? s.order[s.turn] : null);
+  const isRoll = r => typeof r === 'number' && Number.isInteger(r) && r >= ROLL_MIN && r <= ROLL_MAX;
+  const rollOf = rand => ROLL_MIN + Math.floor(rand() * (ROLL_MAX - ROLL_MIN + 1));
+
+  /* ===== 誰が何をしてよいか ===== */
+  const isActor = (s, a) => a.by === current(s) || a.proxy === true;
+  function canAct(s, a) {
+    if (!a || typeof a.type !== 'string' || typeof a.by !== 'string') return false;
+    switch (a.type) {
+      case 'join': return s.phase === 'lobby' && a.by === a.id && typeof a.id === 'string';
+      case 'start': return s.phase === 'lobby' && a.by === s.room.hostId && Object.keys(s.players).length >= 2;
+      case 'spin': return s.phase === 'play' && s.step.k === 'spin' && isActor(s, a) && isRoll(a.roll);
+      case 'lane': return s.phase === 'play' && s.step.k === 'lane' && isActor(s, a) && (a.lane === 'a' || a.lane === 'b');
+      default: return false;
+    }
+  }
+
+  /* ===== お金 ===== */
+  function stat(s, pid) { return (s.stats[pid] = s.stats[pid] || { paid: 0, partyOk: 0, harass: 0 }); }
+  function log(s, x, pid, text, d) {
+    const e = { t: x.at, pid, text };
+    if (d) e.d = d;
+    s.log.push(e);
+    while (s.log.length > x.C.LIMITS.logMax) s.log.shift();
+  }
+  function gain(s, x, p, amt) { if (amt > 0) p.cash += amt; }
+  function pay(s, x, p, amt) {
+    if (!(amt > 0)) return;
+    if (p.cash < amt) {
+      const unit = x.C.MONEY.debtUnit, borrow = Math.ceil((amt - p.cash) / unit) * unit;
+      p.debt += borrow; p.cash += borrow;
+      log(s, x, p.id, p.name + ' は ' + borrow + '万円 借金した', -borrow);
+    }
+    p.cash -= amt;
+    stat(s, p.id).paid += amt;
+  }
+  const others = (s, p) => s.order.map(id => s.players[id]).filter(q => q.id !== p.id && !q.done);
+
+  function payday(s, x, p) {
+    const net = p.salary - p.upkeep;
+    if (net >= 0) gain(s, x, p, net); else pay(s, x, p, -net);
+    log(s, x, p.id, p.name + ' の給料日 ' + (net >= 0 ? '+' : '') + net + '万円', net);
+  }
+
+  function applyFx(s, x, p, fx, tags) {
+    fx.forEach(e => {
+      switch (e.k) {
+        case 'gain': gain(s, x, p, e.amt); break;
+        case 'pay': pay(s, x, p, e.amt); break;
+        case 'gainRoll': gain(s, x, p, e.mul * rollOf(x.rand)); break;
+        case 'payRoll': pay(s, x, p, e.mul * rollOf(x.rand)); break;
+        case 'skip': p.skip += e.n; break;
+        case 'move': moveBy(s, x, p, e.n); break;
+        case 'fromAll': others(s, p).forEach(q => { pay(s, x, q, e.amt); gain(s, x, p, e.amt); }); break;
+        case 'toAll': others(s, p).forEach(q => { pay(s, x, p, e.amt); gain(s, x, q, e.amt); }); break;
+        case 'salary': p.salary = Math.max(0, p.salary + e.amt); break;
+        case 'upkeep': p.upkeep += e.amt; break;
+        case 'payPct': pay(s, x, p, Math.round(p.cash * e.pct / 100)); break;
+        case 'marry': p.married = true; break;
+        case 'kid': p.kids++; break;
+        case 'pet': p.pets++; break;
+        default: throw new RuleError('fx ' + e.k);
+      }
+    });
+    if ((tags || []).includes('harass')) stat(s, p.id).harass++;
+  }
+
+  /* ===== 移動 ===== */
+  function stepTo(p, to) {
+    p.pos = to;
+    p.trail.push(to);
+    while (p.trail.length > TRAIL_MAX) p.trail.shift();
+  }
+  function nextOf(x, p, cell) {
+    if (cell.t !== 'branch') return cell.next[0];
+    const safe = x.C.CHAPTERS[cell.ch].branch.a.safe ? 'a' : 'b';
+    return cell.next[(p.lane || safe) === 'b' ? 1 : 0];
+  }
+  /* ルーレットの分だけ進む。分かれ道に着いたら選ぶのを待つ。門とゴールでは止まる */
+  function moveForward(s, x, p, steps) {
+    let left = steps;
+    while (left > 0) {
+      const here = x.board.cells[p.pos];
+      if (here.t === 'goal') break;
+      const to = nextOf(x, p, here);
+      if (here.t === 'branch') p.lane = null;
+      stepTo(p, to); left--;
+      const c = x.board.cells[to];
+      if (c.t === 'payday') payday(s, x, p);
+      if (c.t === 'branch') { s.step = { k: 'lane', left, at: to }; return; }
+      if (c.t === 'gate' || c.t === 'goal') break;
+    }
+    land(s, x, p);
+  }
+  /* マスの「進む・戻る」。進む時は安全な道を通り、止まったマスの出来事は門とゴールだけ起きる */
+  function moveBy(s, x, p, n) {
+    if (n < 0) {
+      const chFrom = x.board.chapters.find(c => c.id === x.board.cells[p.pos].ch).from;
+      for (let i = 0; i < -n && p.trail.length > 1; i++) {
+        const prev = p.trail[p.trail.length - 2];
+        if (prev < chFrom) break;
+        p.trail.pop(); p.pos = prev;
+      }
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      const here = x.board.cells[p.pos];
+      if (here.t === 'goal') break;
+      const to = nextOf(x, p, here);
+      if (here.t === 'branch') p.lane = null;
+      stepTo(p, to);
+      const c = x.board.cells[to];
+      if (c.t === 'payday') payday(s, x, p);
+      if (c.t === 'gate' || c.t === 'goal') { land(s, x, p); return; }
+    }
+  }
+  /* 止まったマスの出来事 */
+  function land(s, x, p) {
+    const cell = x.board.cells[p.pos];
+    if (cell.t === 'normal') {
+      const def = squareDef(x.C, cell.ref);
+      log(s, x, p.id, def.text);
+      applyFx(s, x, p, def.fx, def.tags);
+    } else if (cell.t === 'goal' && !p.done) {
+      p.done = true;
+      s.goals.push(p.id);
+      log(s, x, p.id, p.name + ' がゴール！（' + s.goals.length + '番目）');
+    }
+  }
+
+  /* ===== 番の終わり ===== */
+  function finish(s, x) {
+    s.phase = 'result';
+    s.step = null;
+    s.endedAt = x.at;
+  }
+  function endTurn(s, x) {
+    if (s.step && s.step.k !== 'spin') return;   // まだ入力待ち
+    s.step = { k: 'spin' };
+    if (s.order.every(id => s.players[id].done)) { finish(s, x); return; }
+    let i = s.turn;
+    for (let guard = 0; guard < s.order.length * 50; guard++) {
+      i = (i + 1) % s.order.length;
+      const q = s.players[s.order[i]];
+      if (q.done) continue;
+      if (q.skip > 0) { q.skip--; log(s, x, q.id, q.name + ' は1回休み'); continue; }
+      s.turn = i;
+      return;
+    }
+  }
+
+  /* ===== 操作 ===== */
+  const handlers = {
+    join(s, a) { if (!s.players[a.id]) s.players[a.id] = newPlayer(a.id, String(a.name || '')); },
+    start(s, a, x) {
+      s.order = shuffle(Object.keys(s.players).sort(), rng(a.seed || ''));
+      s.room.n = s.order.length;
+      s.order.forEach(id => { const p = s.players[id]; p.cash = x.C.MONEY.start; p.pos = 0; p.trail = [0]; });
+      s.phase = 'play'; s.turn = 0; s.step = { k: 'spin' }; s.startedAt = x.at;
+      log(s, x, '', 'ゲーム開始！');
+    },
+    spin(s, a, x) {
+      const p = s.players[current(s)];
+      log(s, x, p.id, p.name + ' のルーレット：' + a.roll);
+      moveForward(s, boardX(s, x), p, a.roll);
+      endTurn(s, x);
+    },
+    lane(s, a, x) {
+      const p = s.players[current(s)], bx = boardX(s, x);
+      const cell = bx.board.cells[s.step.at], def = x.C.CHAPTERS[cell.ch].branch[a.lane];
+      const left = s.step.left;
+      p.lane = a.lane;
+      s.step = { k: 'spin' };
+      log(s, x, p.id, p.name + ' は「' + def.label + '」へ');
+      if (def.cost) pay(s, x, p, def.cost);
+      if (def.mark === 'shugyo') p.shugyo = true;
+      if (left > 0) moveForward(s, bx, p, left);
+      endTurn(s, x);
+    }
+  };
+  const boardX = (s, x) => (x.board = x.board || boardOf(s, x.C), x);
+
+  function apply(state, action, C) {
+    if (!canAct(state, action)) throw new RuleError('canAct ' + (action && action.type));
+    const s = JSON.parse(JSON.stringify(state));
+    const x = { C, at: action.at || 0, rand: rng(action.seed || action.type), board: null };
+    handlers[action.type](s, action, x);
+    return s;
+  }
+
+  root.JinseiRules = { RuleError, rng, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current };
 })(typeof window !== 'undefined' ? window : globalThis);
