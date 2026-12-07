@@ -119,5 +119,57 @@
   /* 最後の大勝負：賭けは（現金−借金）の maxRatio まで、step 単位。6以上が「大」 */
   C.DAINI = { maxRatio: 0.5, step: 10, hiFrom: 6 };
 
+  /* 宴会マス。種類は止まった時に w の重みで選ぶ（恋愛は部屋の設定でオフにできる、custom は幹事のお題がある時だけ）。
+     お題は仮のもの。本番の文言は Task 5 で足す */
+  C.PARTY = {
+    kinds: {
+      kanpai: {
+        label: '乾杯', w: 2, items: [
+          { id: 'kp-hayaoki', text: '今日いちばん早起きした人に乾杯！（何を飲んでもOK）' },
+          { id: 'kp-oishii', text: 'この旅でいちばんおいしかったものに乾杯！（何を飲んでもOK）' },
+          { id: 'kp-kanji', text: '幹事の苦労に乾杯！（何を飲んでもOK）' }
+        ]
+      },
+      question: {
+        label: '質問', w: 3, items: [
+          { id: 'qu-kaimono', text: 'これまででいちばん高い買い物は？' },
+          { id: 'qu-yume', text: '子どものころの将来の夢は？' },
+          { id: 'qu-warai', text: '最近いちばん笑ったことは？' }
+        ]
+      },
+      renai: {
+        label: '恋愛', w: 2, items: [
+          { id: 'rn-hatsukoi', text: '初恋の人はどんな人だった？' },
+          { id: 'rn-kokuhaku', text: '告白したこと・されたことで、いちばんの思い出は？' },
+          { id: 'rn-date', text: '理想のデートプランを30秒で語って' }
+        ]
+      },
+      duel: {
+        label: '対決', w: 2, items: [
+          { id: 'du-janken', text: 'じゃんけん3回勝負', game: 'janken' },
+          { id: 'du-acchi', text: 'あっち向いてホイ1回勝負', game: 'acchi' },
+          { id: 'du-yubisuma', text: '指スマ1回勝負', game: 'yubisuma' }
+        ]
+      },
+      seeno: {
+        label: 'せーので', w: 2, items: [
+          { id: 'se-onsen', text: 'せーので、好きな温泉地を言う' },
+          { id: 'se-motsu', text: 'せーので、旅行に必ず持っていくものを言う' },
+          { id: 'se-onigiri', text: 'せーので、好きなおにぎりの具を言う' }
+        ]
+      },
+      custom: { label: 'この会だけのお題', w: 2 }
+    },
+    pay: { kanpai: 5, question: { ok: 10, pass: 5 }, renai: { ok: 20, pass: 10 }, duel: 20, seeno: 5, custom: { ok: 10, pass: 5 } }
+  };
+
+  /* 結果画面の称号。{n} に数が入る。該当者がいない称号は出さない */
+  C.TITLES = {
+    shakkin: { name: '借金王', text: '借金 {n}万円' },
+    yoso: { name: '予想王', text: '予想が {n}つ当たった' },
+    harau: { name: 'いちばん払った人', text: '払った合計 {n}万円' },
+    enkai: { name: '宴会王', text: '宴会マスを {n}回こなした' }
+  };
+
   root.JinseiContent = C;
 })(typeof window !== 'undefined' ? window : globalThis);

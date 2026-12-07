@@ -321,7 +321,8 @@ test('ゴール済みの人の番は来ない', () => {
 });
 test('log: 直近30件だけ残る', () => {
   let s = mk(2, 5);
-  for (let i = 0; i < 40; i++) s = s.step.k === 'lane' ? R.apply(s, { type: 'lane', by: cur(s), lane: 'b', seed: 'l' }, QUIET) : spin(s, 1);
+  // spin 以外の入力待ち（分かれ道・宴会など）は「代わりに回す」で進める
+  for (let i = 0; i < 40; i++) s = s.step.k === 'spin' ? spin(s, 1) : R.apply(s, R.proxyAction(s, QUIET, R.rng('p' + i)), QUIET);
   ok(s.log.length <= C.LIMITS.logMax, s.log.length);
   ok(s.log.length > 0);
 });
@@ -525,6 +526,276 @@ test('1時間モードには家・結婚・投資のマスが出ない', () => {
 test('職業は basic 8・shugyo 4', () => {
   eq(C.JOBS.filter(j => j.tier === 'basic').length, 8);
   eq(C.JOBS.filter(j => j.tier === 'shugyo').length, 4);
+});
+
+/* ===== Task 4：宴会マス・天の声・抜ける人・清算 ===== */
+/* 宴会の種類を1つだけにした content */
+function onlyKind(base, kind) {
+  const c = JSON.parse(JSON.stringify(base));
+  Object.keys(c.PARTY.kinds).forEach(k => { c.PARTY.kinds[k].w = k === kind ? 1 : 0; });
+  return c;
+}
+const voice = (s, id) => { s.players[id].done = true; s.goals.push(id); return s; };
+const toParty = (s, c, seed) => landOn(s, x => x.t === 'party', c, seed);
+const act = (s, a, c) => R.apply(s, a, c || QUIET);
+const resolve = (s, by, res, c, extra) => act(s, Object.assign({ type: 'partyResolve', by, res }, extra || {}), c);
+
+test('宴会: 天の声がいなければ候補なしでお題が1つ決まる', () => {
+  const c = onlyKind(QUIET, 'question');
+  const s = toParty(mk(3, 2, c), c);
+  eq(s.step.k, 'party'); eq(s.step.kind, 'question'); eq(s.step.cands, null); eq(s.step.target, null);
+  ok(c.PARTY.kinds.question.items.some(t => t.id === s.step.topic.id && t.text === s.step.topic.text), s.step.topic);
+});
+test('宴会: 天の声がいれば cands に3つ、天の声の partyPick で決まる', () => {
+  const c = onlyKind(QUIET, 'question');
+  let s = mk(3, 2, c); const v = s.order[2]; voice(s, v);
+  s = toParty(s, c);
+  eq(s.step.cands.length, 3); eq(s.step.topic, null);
+  throws(() => act(s, { type: 'partyPick', by: s.order[1], idx: 1 }, c), '天の声でない人は選べない');
+  eq(act(s, { type: 'partyPick', by: v, idx: 1 }, c).step.topic.id, s.step.cands[1]);
+});
+test('宴会: partyPick の timeout は今の番の人が出せる（idx 0）', () => {
+  const c = onlyKind(QUIET, 'question');
+  let s = mk(3, 2, c); voice(s, s.order[2]);
+  s = toParty(s, c);
+  eq(act(s, { type: 'partyPick', by: cur(s), idx: 0, timeout: true, for: cur(s) }, c).step.topic.id, s.step.cands[0]);
+  throws(() => act(s, { type: 'partyPick', by: cur(s), idx: 1, timeout: true, for: cur(s) }, c), 'timeout は1つ目だけ');
+  throws(() => act(s, { type: 'partyPick', by: cur(s), idx: 0, timeout: true, for: s.order[1] }, c), '別の人の番のための timeout');
+  throws(() => act(s, { type: 'partyPick', by: cur(s), idx: 0 }, c), 'timeout なしでは選べない');
+});
+test('宴会: 天の声が partyPick に text を入れたら、それがお題になる（60文字で切る）', () => {
+  const c = onlyKind(QUIET, 'question');
+  let s = mk(3, 2, c); const v = s.order[2]; voice(s, v);
+  s = toParty(s, c);
+  eq(act(s, { type: 'partyPick', by: v, idx: null, text: '  ' + 'あ'.repeat(70) + ' ' }, c).step.topic, { text: 'あ'.repeat(60) });
+  throws(() => act(s, { type: 'partyPick', by: v, idx: null, text: '   ' }, c), '空のお題');
+});
+test('質問: ok は止まった人以外が押せる。止まった人の ok は canAct=false', () => {
+  const c = onlyKind(QUIET, 'question');
+  const s = toParty(mk(3, 2, c), c), me = cur(s);
+  eq(R.canAct(s, { type: 'partyResolve', by: me, res: { ok: true } }), false);
+  eq(R.canAct(s, { type: 'partyResolve', by: s.order[1], res: { ok: true }, for: s.order[2] }), false, '別の人の番のための OK');
+  const s2 = resolve(s, s.order[1], { ok: true }, c, { for: me });
+  eq(s2.players[me].cash, 100 + c.PARTY.pay.question.ok); eq(s2.stats[me].partyOk, 1); eq(cur(s2), s.order[1]);
+});
+test('質問: pass は止まった人だけ。お金が減る', () => {
+  const c = onlyKind(QUIET, 'question');
+  const s = toParty(mk(3, 2, c), c), me = cur(s);
+  eq(R.canAct(s, { type: 'partyResolve', by: s.order[1], res: { pass: true } }), false);
+  eq(resolve(s, me, { pass: true }, c).players[me].cash, 100 - c.PARTY.pay.question.pass);
+});
+test('恋愛: renai=false の部屋では出ない', () => {
+  const c = JSON.parse(JSON.stringify(QUIET)); c.PARTY.kinds.renai.w = 100;
+  let seen = false;
+  for (let i = 0; i < 15; i++) {
+    const off = mk(3, 2, c); off.room.renai = false;
+    ok(toParty(off, c, 'p' + i).step.kind !== 'renai', i);
+    if (toParty(mk(3, 2, c), c, 'p' + i).step.kind === 'renai') seen = true;
+  }
+  ok(seen, 'オンなら出る');
+});
+test('対決: target を選び、winner が loser から20もらう。天の声は target に選べない', () => {
+  const c = onlyKind(QUIET, 'duel');
+  let s = mk(3, 2, c); const [me, t1, v] = s.order; voice(s, v);
+  s = toParty(s, c);
+  s = act(s, { type: 'partyPick', by: me, idx: 0, timeout: true, for: me }, c);
+  throws(() => act(s, { type: 'partyTarget', by: me, target: v }, c), '天の声は選べない');
+  throws(() => act(s, { type: 'partyTarget', by: me, target: me }, c), '自分は選べない');
+  throws(() => resolve(s, me, { winner: me }, c), '相手が決まる前');
+  s = act(s, { type: 'partyTarget', by: me, target: t1 }, c);
+  eq(s.step.target, t1);
+  throws(() => resolve(s, me, { winner: v }, c), '勝者は2人のどちらか');
+  const s2 = resolve(s, v, { winner: t1 }, c);
+  eq(s2.players[t1].cash, 100 + c.PARTY.pay.duel); eq(s2.players[me].cash, 100 - c.PARTY.pay.duel); eq(s2.players[v].cash, 100);
+});
+test('せーので: matched の人それぞれに 5×人数', () => {
+  const c = onlyKind(QUIET, 'seeno');
+  const s = toParty(mk(4, 2, c), c), [me, a, b, d] = s.order;
+  const s2 = resolve(s, me, { matched: [me, a, b] }, c);
+  [me, a, b].forEach(id => eq(s2.players[id].cash, 100 + 3 * c.PARTY.pay.seeno));
+  eq(s2.players[d].cash, 100);
+  throws(() => resolve(s, a, { matched: [a, b] }, c), '止まった人か天の声だけ');
+});
+test('乾杯: done で全員（ゴール済みを除く）+5、芸人は追加ボーナス', () => {
+  const c = onlyKind(QUIET, 'kanpai');
+  let s = mk(4, 2, c); const [me, a, b, v] = s.order; voice(s, v); withJob(s, a, 'geinin');
+  s = toParty(s, c);
+  s = act(s, { type: 'partyPick', by: v, idx: 0 }, c);
+  eq(R.canAct(s, { type: 'partyResolve', by: a, res: { done: true } }), false);
+  const s2 = resolve(s, me, { done: true }, c), k = c.PARTY.pay.kanpai;
+  eq(s2.players[me].cash, 100 + k); eq(s2.players[a].cash, 100 + k + jobOf('geinin').skill.amt);
+  eq(s2.players[b].cash, 100 + k); eq(s2.players[v].cash, 100);
+});
+test('この会だけのお題: custom がある時だけ出る', () => {
+  const c = JSON.parse(JSON.stringify(QUIET));
+  Object.keys(c.PARTY.kinds).forEach(k => { c.PARTY.kinds[k].w = k === 'custom' ? 100 : 1; });
+  for (let i = 0; i < 10; i++) ok(toParty(mk(3, 2, c), c, 'p' + i).step.kind !== 'custom', i);
+  const c2 = onlyKind(QUIET, 'custom');
+  const s0 = mk(3, 2, c2); s0.room.custom = ['好きな駅弁は？'];
+  const s = toParty(s0, c2);
+  eq(s.step.kind, 'custom'); eq(s.step.topic.text, '好きな駅弁は？');
+  eq(resolve(s, s.order[1], { ok: true }, c2).players[s.order[0]].cash, 100 + c2.PARTY.pay.custom.ok);
+});
+test('skip（timeout）: お金の増減なしで次へ', () => {
+  const c = onlyKind(QUIET, 'question');
+  const s = toParty(mk(3, 2, c), c), me = cur(s);
+  eq(R.canAct(s, { type: 'partyResolve', by: me, res: { skip: true } }), false);
+  throws(() => resolve(s, s.order[2], { skip: true }, c, { timeout: true, for: s.order[1] }), '別の人の番のための timeout');
+  const s2 = resolve(s, s.order[2], { skip: true }, c, { timeout: true, for: me });
+  eq(s2.players[me].cash, 100); eq(cur(s2), s.order[1]); eq((s2.stats[me] || {}).partyOk || 0, 0);
+});
+test('天の声: ゴールした人は以後お金が動かない（乾杯・ご祝儀・対決の対象外）', () => {
+  const c = oneFx(C, [{ k: 'marry' }, { k: 'fromAll', amt: 10 }]);
+  let s = atNormal(mk(3, 2, c), c); const [me, a, v] = s.order; voice(s, v);
+  s = spin(s, 1, c);
+  eq(s.players[me].cash, 110); eq(s.players[v].cash, 100);
+  eq(R.voices(s), [v]);
+});
+test('予想: 天の声だけ1回。2回目は canAct=false', () => {
+  let s = mk(3, 2); const [a, b, v] = s.order; voice(s, v);
+  throws(() => act(s, { type: 'predict', by: a, richest: b, last: b }), 'ゴールしていない人');
+  throws(() => act(s, { type: 'predict', by: v, richest: v, last: a }), 'ゴール済みは選べない');
+  s = act(s, { type: 'predict', by: v, richest: a, last: b });
+  eq(s.predictions[v].richest, a); eq(s.predictions[v].last, b);
+  eq(R.canAct(s, { type: 'predict', by: v, richest: b, last: a }), false);
+});
+test('away: 自分と幹事だけが変えられる', () => {
+  let s = mk(3, 2); const host = s.room.hostId;
+  const [x1, x2] = s.order.filter(id => id !== host);
+  eq(R.canAct(s, { type: 'away', by: x2, id: x1, mode: 'away' }), false);
+  s = act(s, { type: 'away', by: x1, id: x1, mode: 'away' }); eq(s.players[x1].away, 'away');
+  s = act(s, { type: 'away', by: host, id: x1, mode: 'auto' }); eq(s.players[x1].away, 'auto');
+  s = act(s, { type: 'away', by: x1, id: x1, mode: 'no' }); eq(s.players[x1].away, 'no');
+  throws(() => act(s, { type: 'away', by: x1, id: x1, mode: 'zzz' }));
+});
+test('autoAction: away の人の番は spin、分かれ道は safe の道、職業は給料が最高のカード', () => {
+  let s = mk(2, 2); const me = cur(s);
+  eq(R.autoAction(s, QUIET, R.rng('a')), null, '席にいる人の番は null');
+  s = act(s, { type: 'away', by: me, id: me, mode: 'away' });
+  const a = R.autoAction(s, QUIET, R.rng('a'));
+  eq(a.type, 'spin'); eq(a.by, me); ok(a.roll >= 1 && a.roll <= 10, a.roll);
+  const b = R.boardOf(s, QUIET), br = b.cells.findIndex(x => x.t === 'branch');
+  P(s).pos = br - 1;
+  const s2 = spin(s, 3);
+  const l = R.autoAction(s2, QUIET, R.rng('b'));
+  eq(l.type, 'lane'); eq(l.lane, 'b');
+  const s3 = landOn(JSON.parse(JSON.stringify(s)), x => x.t === 'gate' && x.kind === 'job');
+  const j = R.autoAction(s3, QUIET, R.rng('c'));
+  const best = s3.step.cards.map(jobOf).sort((x, y) => y.salary - x.salary)[0];
+  eq(j.type, 'job'); eq(jobOf(j.jobId).salary, best.salary);
+});
+test('全員自動でも終わる: 全員 auto にして autoAction を回すと phase=result、清算は1回', () => {
+  let s = mk(3, 5);
+  s.order.forEach(id => { s = act(s, { type: 'away', by: id, id, mode: 'auto' }); });
+  const rand = R.rng('all');
+  let n = 0, a;
+  while ((a = R.autoAction(s, QUIET, rand)) && n < 5000) { s = act(s, a); n++; }
+  eq(s.phase, 'result'); ok(n < 5000, n);
+  eq(s.log.filter(e => e.text.indexOf('清算') >= 0).length, 1);
+  s.order.forEach(id => ok(s.players[id].final && typeof s.players[id].final.total === 'number', id));
+  eq(R.autoAction(s, QUIET, rand), null);
+  throws(() => act(s, { type: 'spin', by: s.order[0], roll: 1, proxy: true }));
+});
+test('途中参加: いちばん後ろの pos、いちばん少ない cash、借金0、順番は最後。青春の門より後なら step は来た時に job', () => {
+  let s = mk(3, 2); const [a, b, d] = s.order;
+  const bd = R.boardOf(s, QUIET), g = bd.chapters[0].to;
+  Object.assign(s.players[a], { pos: g + 5, cash: 300 });
+  Object.assign(s.players[b], { pos: g + 2, cash: 50, debt: 100 });
+  Object.assign(s.players[d], { pos: g + 8, cash: 120 });
+  s = act(s, { type: 'join', by: 'P9', id: 'P9', name: 'late' });
+  const L = s.players.P9;
+  eq(L.pos, g + 2); eq(L.cash, 50); eq(L.debt, 0); eq(L.late, true);
+  eq(s.order[s.order.length - 1], 'P9'); eq(s.room.n, 3);
+  s.turn = s.order.indexOf(d); s.players[d].pos = before(bd, x => x.t === 'normal' && !x.lane, g);
+  s = spin(s, 1);
+  eq(cur(s), 'P9'); eq(s.step.k, 'job'); eq(s.step.cards.length, 3);
+  s.step.cards.forEach(id => eq(jobOf(id).tier, 'basic'));
+  s = act(s, { type: 'job', by: 'P9', jobId: s.step.cards[0] });
+  eq(cur(s), 'P9'); eq(s.step, { k: 'spin' });
+});
+test('途中参加: 10人いたら入れない。同じ id の join は何もしない', () => {
+  const s = mk(10, 2);
+  throws(() => act(s, { type: 'join', by: 'PX', id: 'PX', name: 'x' }));
+  const s2 = act(s, { type: 'join', by: 'P3', id: 'P3', name: 'again' });
+  eq(s2.players.P3.name, 'n3'); eq(s2.order.length, 10);
+});
+test('setup・join: 名前（10文字）・この会だけのお題（60文字・30個）は前後の空白を取り、上限で切り詰める（<img ...> もそのまま文字として保存）', () => {
+  let s = R.newState({ code: 'T', seed: 's', hostId: 'P0', hostName: '  幹事さん  ' }, QUIET);
+  eq(s.players.P0.name, '幹事さん');
+  s = act(s, { type: 'join', by: 'P1', id: 'P1', name: '  <img src=x onerror=alert(1)>  ' });
+  eq(s.players.P1.name, '<img src=x');
+  s = act(s, { type: 'join', by: 'P2', id: 'P2', name: '🍺'.repeat(12) });
+  eq(s.players.P2.name, '🍺'.repeat(10));
+  throws(() => act(s, { type: 'join', by: 'P3', id: 'P3', name: '   ' }), '空の名前');
+  const many = Array.from({ length: 35 }, (_, i) => ' お題' + i + ' ');
+  s = act(s, { type: 'setup', by: 'P0', mode: 3, renai: false, custom: ['い'.repeat(70), '   '].concat(many) });
+  eq(s.room.mode, 3); eq(s.room.renai, false); eq(s.room.custom.length, 30);
+  eq(s.room.custom[0], 'い'.repeat(60)); eq(s.room.custom[1], 'お題0');
+  throws(() => act(s, { type: 'setup', by: 'P1', mode: 1 }), '幹事だけ');
+  throws(() => act(s, { type: 'setup', by: 'P0', mode: 4 }), 'モードは 1・2・3・5');
+});
+test('leave: 待合室で自分か幹事が抜けさせる。幹事は抜けられない', () => {
+  let s = R.newState({ code: 'T', seed: 's', hostId: 'P0', hostName: 'n0' });
+  s = act(s, { type: 'join', by: 'P1', id: 'P1', name: 'n1' });
+  s = act(s, { type: 'join', by: 'P2', id: 'P2', name: 'n2' });
+  s = act(s, { type: 'leave', by: 'P1', id: 'P1' }); ok(!s.players.P1);
+  throws(() => act(s, { type: 'leave', by: 'P2', id: 'P0' }));
+  s = act(s, { type: 'leave', by: 'P0', id: 'P2' }); ok(!s.players.P2);
+});
+test('takeHost: hostId が押した人になる', () => {
+  let s = mk(3, 2);
+  s = act(s, { type: 'takeHost', by: 'P2' }); eq(s.room.hostId, 'P2');
+  throws(() => act(s, { type: 'takeHost', by: 'ZZ' }), '部屋にいない人');
+});
+test('endNow: 幹事だけ。全員その場で清算して phase=result', () => {
+  let s = mk(3, 2);
+  throws(() => act(s, { type: 'endNow', by: 'P1' }));
+  s = act(s, { type: 'endNow', by: 'P0', seed: 'end' });
+  eq(s.phase, 'result'); eq(s.step, null);
+  s.order.forEach(id => ok(s.players[id].final, id));
+  eq(s.order.map(id => s.players[id].final.rank).sort(), [1, 2, 3]);
+});
+test('清算: cash + 家の売値 + ゴール順ボーナス − ceil(debt×1.1)。同じなら先にゴールした人が上', () => {
+  let s = mk(3, 1); const [a, b, d] = s.order;
+  const bd = R.boardOf(s, QUIET);
+  voice(s, a); voice(s, b);
+  Object.assign(s.players[a], { cash: 400 });                 // 400 + 300 = 700
+  Object.assign(s.players[b], { cash: 500 });                 // 500 + 200 = 700
+  Object.assign(s.players[d], { cash: 300, debt: 100, house: { id: 'danchi', price: 80 } });
+  s.turn = s.order.indexOf(d); s.players[d].pos = bd.goal - 1;
+  s = act(s, { type: 'spin', by: d, roll: 5, seed: 'fin' });
+  eq(s.phase, 'result');
+  const r = R.rollFor('fin', 'sale/' + d), sale = Math.round(80 * C.HOUSE_SALE[r - 1]);
+  eq(s.players[d].final.total, 300 + sale + C.MONEY.goalBonus[2] - 110);
+  eq(s.players[a].final.total, 700); eq(s.players[b].final.total, 700);
+  eq([a, b, d].map(id => s.players[id].final.rank), [1, 2, 3]);
+});
+test('titles: 借金王・予想王・いちばん払った人・宴会王（該当者がいない称号は出さない）', () => {
+  let s = mk(3, 1); const [a, b, d] = s.order;
+  voice(s, a);
+  s = act(s, { type: 'predict', by: a, richest: b, last: d });
+  Object.assign(s.players[b], { cash: 900 });
+  Object.assign(s.players[d], { cash: 300, debt: 300 });
+  s.stats[b] = { paid: 50, partyOk: 2, harass: 0 };
+  s.stats[d] = { paid: 120, partyOk: 1, harass: 0 };
+  s = act(s, { type: 'endNow', by: s.room.hostId, seed: 'end' });
+  eq(R.titles(s, QUIET).map(t => [t.id, t.pid]), [['shakkin', d], ['yoso', a], ['harau', d], ['enkai', b]]);
+  ok(R.titles(s, QUIET).every(t => t.name && t.text.indexOf('{n}') < 0));
+  const s0 = act(mk(3, 1), { type: 'endNow', by: 'P0', seed: 'end' });
+  eq(R.titles(s0, QUIET), []);
+});
+test('canAct: 今の番でない人の spin は false、proxy:true なら true', () => {
+  const s = mk(3, 2), other = s.order[1];
+  eq(R.canAct(s, { type: 'spin', by: other, roll: 3 }), false);
+  eq(R.canAct(s, { type: 'spin', by: other, roll: 3, proxy: true, for: s.order[0] }), true);
+  eq(R.canAct(s, { type: 'spin', by: other, roll: 3, proxy: true }), false, 'for がない代わりの操作');
+  eq(R.canAct(s, { type: 'spin', by: 'stranger', roll: 3, proxy: true, for: s.order[0] }), false);
+  const pa = R.proxyAction(s, QUIET, R.rng('x'), other);
+  eq(pa.type, 'spin'); eq(pa.proxy, true); eq(pa.by, other); eq(pa.for, s.order[0]);
+  const s2 = act(s, pa);
+  ok(s2.players[s.order[0]].pos > 0, '今の番の人のコマが動く');
+  throws(() => act(s2, pa), '同じ代わりの操作が2回届いても、2回は動かない');
+  throws(() => act(s2, { type: 'spin', by: other, roll: 3, proxy: true, for: s.order[0] }), '番が過ぎた人のための操作');
 });
 
 MiniTest.run();
