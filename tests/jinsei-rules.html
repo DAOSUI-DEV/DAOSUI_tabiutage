@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>running</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script src="mini-test.js"></script>
+<script src="../jinsei/content.js"></script>
+<script src="../jinsei/rules.js"></script>
+<script>
+'use strict';
+const { test, eq, ok, throws } = MiniTest;
+const C = window.JinseiContent;
+const R = window.JinseiRules;
+
+/* テスト用：各章のふつうのマスを n 個に増やした content（半分 calm、1/4 risky、残りは mood なし） */
+function withSquares(base, n) {
+  const c = JSON.parse(JSON.stringify(base));
+  Object.values(c.CHAPTERS).forEach(ch => {
+    ch.squares = Array.from({ length: n }, (_, i) => ({
+      id: ch.id + '-t' + i, text: 'テスト' + i, fx: [{ k: 'gain', amt: 1 }],
+      mood: i % 4 === 0 ? 'risky' : i % 2 === 0 ? 'calm' : undefined
+    }));
+  });
+  return c;
+}
+const withK = (base, k) => Object.assign({}, base, { TIMING: Object.assign({}, base.TIMING, { k }) });
+const cellsOf = (board, chId) => { const c = board.chapters.find(x => x.id === chId); return board.cells.slice(c.from, c.to + 1); };
+const MODES = [1, 2, 3, 5];
+
+/* ===== 盤の長さ ===== */
+test('chapterLen: 10人1時間は1章あたり 17〜21', () => { const n = R.chapterLen(1, 10, C); ok(n >= 17 && n <= 21, n); });
+test('chapterLen: 10人5時間は 40〜45', () => { const n = R.chapterLen(5, 10, C); ok(n >= 40 && n <= 45, n); });
+test('chapterLen: 2人5時間は上限45で頭打ち', () => eq(R.chapterLen(5, 2, C), 45));
+test('chapterLen: 下限は12', () => eq(R.chapterLen(1, 10, withK(C, 50)), 12));
+
+/* ===== 盤の形 ===== */
+test('buildBoard: 同じシードなら同じ盤', () => eq(JSON.stringify(R.buildBoard('abc', 3, 6, C)), JSON.stringify(R.buildBoard('abc', 3, 6, C))));
+test('buildBoard: シードが違えば並びが変わる', () => ok(JSON.stringify(R.buildBoard('abc', 3, 6, C)) !== JSON.stringify(R.buildBoard('xyz', 3, 6, C))));
+test('buildBoard: モードごとの章の並び', () => {
+  MODES.forEach(m => eq(R.buildBoard('s', m, 4, C).chapters.map(c => c.id), C.MODES[m], 'mode ' + m));
+});
+test('buildBoard: 最初がスタート、最後がゴール、各章の最後は門', () => {
+  MODES.forEach(m => {
+    const b = R.buildBoard('s', m, 6, C);
+    eq(b.cells[0].t, 'start');
+    eq(b.goal, b.cells.length - 1);
+    eq(b.cells[b.goal].t, 'goal');
+    b.chapters.forEach(c => { eq(b.cells[c.to].t, 'gate'); eq(b.cells[c.to].kind, C.CHAPTERS[c.id].gate.kind); });
+  });
+});
+test('buildBoard: 次のマスは必ず後ろにある（戻り道がない）', () => {
+  const b = R.buildBoard('s', 5, 4, C);
+  b.cells.forEach((c, i) => c.next.forEach(j => ok(j > i, i + '→' + j)));
+  eq(b.cells[b.goal].next, []);
+});
+test('buildBoard: 分かれ道は各章に1つ、2本の道は同じマスで合流する', () => {
+  const b = R.buildBoard('s', 5, 6, C);
+  b.chapters.forEach(c => {
+    const cs = cellsOf(b, c.id);
+    const branches = cs.filter(x => x.t === 'branch');
+    eq(branches.length, 1, c.id);
+    const [a0, b0] = branches[0].next;
+    const end = start => { let i = start; while (b.cells[b.cells[i].next[0]].lane === b.cells[i].lane) i = b.cells[i].next[0]; return b.cells[i].next[0]; };
+    eq(b.cells[a0].lane, 'a'); eq(b.cells[b0].lane, 'b');
+    eq(end(a0), end(b0), c.id + ' 合流');
+  });
+});
+test('buildBoard: 修行の道（青春の a）だけ3マス長い', () => {
+  const b = R.buildBoard('s', 2, 6, C);
+  const len = (ch, lane) => cellsOf(b, ch).filter(x => x.lane === lane).length;
+  eq(len('seishun', 'a') - len('seishun', 'b'), 3);
+  eq(len('shigoto', 'a') - len('shigoto', 'b'), 0);
+});
+test('buildBoard: 宴会マスは（宴会＋ふつう）の 25〜35%', () => {
+  MODES.forEach(m => [2, 6, 10].forEach(n => {
+    const b = R.buildBoard('r' + m + n, m, n, C);
+    const party = b.cells.filter(x => x.t === 'party').length, normal = b.cells.filter(x => x.t === 'normal').length;
+    const r = party / (party + normal);
+    ok(r >= 0.25 && r <= 0.35, 'mode ' + m + ' ' + n + '人 ' + r.toFixed(3));
+  }));
+});
+test('buildBoard: 給料日は青春に無く、しごと以降の各章に1つ以上', () => {
+  const b = R.buildBoard('s', 5, 10, C);
+  eq(cellsOf(b, 'seishun').filter(x => x.t === 'payday').length, 0);
+  ['shigoto', 'kazoku', 'shobu', 'daini'].forEach(id => ok(cellsOf(b, id).filter(x => x.t === 'payday').length >= 1, id));
+});
+test('buildBoard: 特別マス（しごと＝転職1、勝負＝投資1・独立1）', () => {
+  const b = R.buildBoard('s', 5, 6, C);
+  eq(cellsOf(b, 'shigoto').filter(x => x.t === 'jobchange').length, 1);
+  eq(cellsOf(b, 'shobu').filter(x => x.t === 'invest').length, 1);
+  eq(cellsOf(b, 'shobu').filter(x => x.t === 'venture').length, 1);
+  eq(cellsOf(b, 'seishun').filter(x => ['jobchange', 'invest', 'venture'].includes(x.t)).length, 0);
+});
+test('buildBoard: ふつうのマスが足りていれば、章の中で同じ文言が重複しない', () => {
+  const c40 = withSquares(C, 40);
+  MODES.forEach(m => {
+    const b = R.buildBoard('d' + m, m, 10, c40);
+    b.chapters.forEach(ch => {
+      const refs = cellsOf(b, ch.id).filter(x => x.t === 'normal').map(x => x.ref);
+      eq(new Set(refs).size, refs.length, ch.id);
+    });
+  });
+});
+test('buildBoard: 道のマスは、その道の mood のマスから選ぶ（足りていれば）', () => {
+  const c40 = withSquares(C, 40);
+  const b = R.buildBoard('m', 3, 6, c40);
+  const mood = {};
+  Object.values(c40.CHAPTERS).forEach(ch => ch.squares.forEach(s => { mood[s.id] = s.mood; }));
+  b.chapters.forEach(ch => {
+    const lanes = C.CHAPTERS[ch.id].branch;
+    cellsOf(b, ch.id).filter(x => x.lane && x.t === 'normal').forEach(x => eq(mood[x.ref], lanes[x.lane].mood, ch.id + ' ' + x.ref));
+  });
+});
+test('buildBoard: dist はスタートから安全な道でゴールまでの歩数', () => {
+  const b = R.buildBoard('s', 3, 6, C);
+  eq(b.dist[b.goal], 0);
+  let i = 0, steps = 0;
+  while (i !== b.goal) {
+    const c = b.cells[i];
+    i = c.t === 'branch' ? c.next[C.CHAPTERS[c.ch].branch.a.safe ? 0 : 1] : c.next[0];
+    steps++;
+  }
+  eq(b.dist[0], steps);
+});
+
+/* ===== 時間の見込み ===== */
+test('estimateMinutes: 10人なら目安の ±20%', () => {
+  MODES.forEach(m => {
+    const min = R.estimateMinutes(R.buildBoard('e', m, 10, C), 10, C);
+    ok(min >= m * 60 * 0.8 && min <= m * 60 * 1.2, m + '時間 → ' + Math.round(min) + '分');
+  });
+});
+test('estimateMinutes: 少人数は上限のぶん目安より短くなる（4人5時間 < 5時間）', () => {
+  ok(R.estimateMinutes(R.buildBoard('e', 5, 4, C), 4, C) < 300 * 0.8);
+});
+
+MiniTest.run();
+</script>
+</body>
+</html>
