@@ -1,10 +1,12 @@
 ﻿# 旅宴ゲームのテストページを Edge のヘッドレスモードで開いて、合否を出す。
 # 使い方: powershell -NoProfile -File tests/run.ps1 jinsei-rules jinsei-sync
-#         powershell -NoProfile -File tests/run.ps1 -Budget 600000 jinsei-sim
+#         powershell -NoProfile -File tests/run.ps1 jinsei-sim
+# Budget はヘッドレスの「仮想時間」の上限。暗号・圧縮の待ちの間にも仮想時間が進むので大きめにしてある
+# （ページが終われば、実時間は数秒で返る）。
 # 合否はページの <title>（PASS n/n か FAIL k/n）で判定する。どれか PASS でなければ終了コード 1。
 [CmdletBinding(PositionalBinding = $false)]
 param(
-  [int]$Budget = 20000,
+  [int]$Budget = 600000,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Pages = @('jinsei-rules')
 )
 

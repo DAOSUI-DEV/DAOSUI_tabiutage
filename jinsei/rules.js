@@ -5,6 +5,10 @@
   'use strict';
 
   class RuleError extends Error {}
+  /* ルールの版：sync.js・jinsei.html と同じ文字にそろえる。ルール・通信・画面の動きを変えたら3か所とも上げる。
+     部屋の版（room.ver）は、これに文言（content.js）の中身から作った印を足したもの（versionOf）。
+     文言を直すと部屋の版は自動で変わる。版がちがうスマホの状態は受け取らない（古い版が混ざって盤が食い違わないように） */
+  const VERSION = 'j1';
 
   /* 合言葉から毎回同じ乱数を作る（party.html の hashStr / rng と同じもの） */
   function hashStr(str) {
@@ -29,6 +33,8 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  /* 部屋の版：ルールの版＋文言の中身の印。文言を1文字でも直すと変わる */
+  const versionOf = C => (C ? VERSION + '.' + hashStr(JSON.stringify(C)).toString(36) : VERSION);
   function shuffle(arr, rand) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -152,7 +158,10 @@
   const USED_MAX = 300;     // 使ったお題を覚えておく数
   const AWAY_MODES = ['no', 'away', 'auto'];   // 席にいる／席を外す（戻るまで自動）／最後まで自動
   /* 利用者が入れた文字：前後の空白を取り、n 文字（絵文字も1文字）で切る。中身はそのまま（画面では文字として出す） */
-  const clip = (v, n) => Array.from(String(v == null ? '' : v).trim()).slice(0, n).join('').trim();
+  /* 改行などの制御文字と、文字の向きを変える記号（実況の見た目を偽れる）を取り除いてから n 文字に切る。
+     絵文字をつなぐ U+200D は残す。とても長い文字は先に短くしてから数える */
+  const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\u2028\u2029\uFEFF]/g;
+  const clip = (v, n) => Array.from(String(v == null ? '' : v).slice(0, n * 8).replace(UNSAFE_CHARS, '').trim()).slice(0, n).join('').trim();
   const TRAIL_MAX = 12;   // 戻るマスのために覚えておく、通ったマスの数
 
   const boardCache = new WeakMap();
@@ -182,8 +191,8 @@
     const name = C ? clip(hostName, C.LIMITS.nameMax) : String(hostName || '');
     return {
       v: 1, seq: 0, writer: '', at: 0, last: null,
-      room: { code, seed, hostId, mode: 2, renai: true, custom: [], n: 0 },
-      phase: 'lobby', order: [], turn: 0, step: null,
+      room: { code, seed, hostId, mode: 2, renai: true, custom: [], n: 0, ver: versionOf(C) },
+      phase: 'lobby', order: [], turn: 0, turnNo: 0, step: null,   // turnNo：番が始まるたびに1増える（同じ人の番が続いても区別する）
       players: { [hostId]: newPlayer(hostId, name) },
       invest: {}, goals: [], predictions: {}, log: [], stats: {}, used: [], startedAt: 0, endedAt: 0
     };
@@ -195,11 +204,11 @@
   const rollFor = (seed, purpose) => rollOf(rng(String(seed) + '/' + purpose));
 
   /* ===== 誰が何をしてよいか ===== */
-  const member = (s, id) => typeof id === 'string' && !!s.players[id];
+  const member = (s, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(s.players, id);   // __proto__ などを参加者にしない
   const isVoice = (s, id) => member(s, id) && s.players[id].done;
   /* 代わりの操作（proxy）と時間切れの操作（timeout）には「誰の番のための操作か」（for）を入れる。
      番が進んだ後に届いた古い操作は受け付けない（同時押しで2回動かないように） */
-  const forNow = (s, a) => a.for === current(s);
+  const forNow = (s, a) => a.for === current(s) && (a.forTurn === undefined || a.forTurn === s.turnNo);   // forTurn：同じ人の番が続いた時、前の番のための操作をはじく
   const isActor = (s, a) => (a.proxy === true
     ? member(s, a.by) && forNow(s, a)   // 押した人が誰でも、for の人の番でなければ受け付けない
     : a.by === current(s) && (a.for === undefined || forNow(s, a)));
@@ -576,7 +585,7 @@
       const q = s.players[s.order[i]];
       if (q.done) continue;
       if (q.skip > 0) { q.skip--; log(s, x, q.id, q.name + ' は1回休み'); continue; }
-      s.turn = i;
+      s.turn = i; s.turnNo = (s.turnNo || 0) + 1;
       if (needsJob(s, x, q)) s.step = { k: 'job', cards: drawJobs(x, q, null), late: true };
       return;
     }
@@ -678,7 +687,7 @@
       s.order = shuffle(Object.keys(s.players).sort(), rng(a.seed || ''));
       s.room.n = s.order.length;
       s.order.forEach(id => { const p = s.players[id]; p.cash = x.C.MONEY.start; p.pos = 0; p.trail = [0]; });
-      s.phase = 'play'; s.turn = 0; s.step = { k: 'spin' }; s.startedAt = x.at;
+      s.phase = 'play'; s.turn = 0; s.turnNo = 1; s.step = { k: 'spin' }; s.startedAt = x.at;
       log(s, x, '', 'ゲーム開始！');
     },
     spin(s, a, x) {
@@ -770,7 +779,7 @@
     const pid = current(s);
     if (!pid) return null;
     const p = s.players[pid], st = s.step;
-    const a = { by, for: pid, seed: 'a' + Math.floor(rand() * 2147483647).toString(36) };
+    const a = { by, for: pid, forTurn: s.turnNo, seed: 'a' + Math.floor(rand() * 2147483647).toString(36) };
     a[flag] = true;
     switch (st.k) {
       case 'spin': return Object.assign(a, { type: 'spin', roll: rollOf(rand) });
@@ -843,7 +852,7 @@
   }
 
   root.JinseiRules = {
-    RuleError, rng, rollFor, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current,
+    VERSION, versionOf, RuleError, rng, rollFor, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current,
     autoAction, proxyAction, voices, titles
   };
 })(typeof window !== 'undefined' ? window : globalThis);

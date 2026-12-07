@@ -797,6 +797,46 @@ test('canAct: 今の番でない人の spin は false、proxy:true なら true',
   throws(() => act(s2, pa), '同じ代わりの操作が2回届いても、2回は動かない');
   throws(() => act(s2, { type: 'spin', by: other, roll: 3, proxy: true, for: s.order[0] }), '番が過ぎた人のための操作');
 });
+test('canAct: 同じ人の番が続く時（残り1人）、前の番のための代わりの操作は次の番では通らない', () => {
+  let s = mk(3, 2); const [a, b, d] = s.order;
+  voice(s, b); voice(s, d);
+  const t0 = s.turnNo, pa = R.proxyAction(s, QUIET, R.rng('y'), b);
+  eq(pa.forTurn, t0, '代わりの操作は、どの番のためかを持つ');
+  s = landOn(s, c => c.t === 'normal');   // 本人が先に回して、ふつうのマスに止まった
+  eq(R.current(s), a, 'まだ a の番（残り1人）'); eq(s.step.k, 'spin');
+  ok(s.turnNo > t0, '番が変わったら番の数が増える');
+  throws(() => act(s, pa), '前の番のための代わりの操作は、次の番では受け付けない');
+  ok(R.canAct(s, R.proxyAction(s, QUIET, R.rng('z'), b)), '今の番のための代わりの操作は通る');
+});
+test('member: __proto__ や constructor は参加者ではない（Object.prototype を書きかえない）', () => {
+  const s = mk(3, 2), host = s.room.hostId;
+  ['__proto__', 'constructor', 'toString'].forEach(id => {
+    eq(R.canAct(s, { type: 'away', id, by: host, mode: 'auto' }), false, id + ' の席を外す');
+    eq(R.canAct(s, { type: 'predict', by: id, richest: s.order[0], last: s.order[1] }), false, id + ' の予想');
+  });
+  eq(({}).away, undefined, 'Object.prototype に away が増えていない');
+});
+test('clip: 名前・お題から、改行や文字の向きを変える記号を取り除く（絵文字をつなぐ記号は残す）', () => {
+  let s = R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'あ‮い\nう' }, QUIET);
+  eq(s.players.P0.name, 'あいう');
+  s = act(s, { type: 'join', by: 'P1', id: 'P1', name: '‏え⁦お\u0007' });
+  eq(s.players.P1.name, 'えお');
+  s = act(s, { type: 'setup', by: 'P0', custom: ['一発‮ギャグ\r\nどうぞ'] });
+  eq(s.room.custom, ['一発ギャグどうぞ']);
+  s = act(s, { type: 'join', by: 'P2', id: 'P2', name: '👨‍👩' });
+  eq(s.players.P2.name, '👨‍👩', 'ZWJ（U+200D）は残す');
+});
+test('版：部屋の状態に版（room.ver）を入れる。ルールの版＋文言の中身から作るので、文言を直すと自動で変わる', () => {
+  ok(typeof R.VERSION === 'string' && R.VERSION.length > 0);
+  const v = R.versionOf(C);
+  ok(v.startsWith(R.VERSION + '.'), 'ルールの版から始まる');
+  eq(R.versionOf(C), v, '同じ文言なら同じ');
+  const C2 = JSON.parse(JSON.stringify(C));
+  eq(R.versionOf(C2), v, '中身が同じなら別のオブジェクトでも同じ');
+  C2.CHAPTERS.seishun.squares[0].text += '！';
+  ok(R.versionOf(C2) !== v, '文言を1文字直すと変わる');
+  eq(R.newState({ code: 'TEST1', seed: 'seed', hostId: 'P0', hostName: 'あ' }, C).room.ver, v);
+});
 
 MiniTest.run();
 </script>

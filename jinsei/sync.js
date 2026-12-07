@@ -8,6 +8,7 @@
   'use strict';
 
   /* ===== 設定 ===== */
+  const VERSION = 'j1';                  // rules.js・jinsei.html の版と同じ文字にそろえる（rules.js の VERSION を参照）
   const params = (() => { try { return new URLSearchParams(root.location ? root.location.search : ''); } catch (e) { return new URLSearchParams(''); } })();
   const TEST_BROKER = params.get('broker');
   /* 通信の中継（無料の公開サーバー）。この順に試し、移る時もこの順（最後の次は最初） */
@@ -20,12 +21,14 @@
   const HB_MS = 20000;                   // 「いるよ」を送る間隔
   const OFFLINE_MS = 60000;              // これだけ「いるよ」が届かなければ、つながっていない扱い
   const AUTO_MS = 1200;                  // 自動の番は1手ごとにこれだけあける
+  const AUTO_BACKUP_MS = 5000;           // 書いた本人が続けない（すぐ閉じた・画面を消した）時、代わりに続けるまで（予備の順番ごとにこれだけ足す）
   const RESTORE_MS = 3000;               // つないでから、サーバーの保存が届くのを待つ時間
   const REPLACE_MS = 800;                // 古い状態を見つけた時、置き直すまでの待ち（＋ゆらぎ）。先にだれかが置き直したらやめる
   const REPLACE_JITTER_MS = 2000;
   const STUCK_MS = 3 * 60 * 1000;        // これだけつながらなければ「別の中継サーバーに移る」を出す
   const RETRY_MS = 5000;                 // 最初の接続に失敗した時、試し直すまで
   const OLD_MS = 10 * 60 * 1000;         // これより前のメッセージ（保存分を除く）は無視する
+  const MAX_PLAIN = 1024 * 1024;         // 開いた中身の上限。圧縮を開いてこれを超えるものは捨てる（ふつうの進行は数十KB）
   const SAVE_PREFIX = 'tabi.jinsei.state.';
   const LOCAL_RET_PREFIX = 'tabi.jinsei.localret.';
   /* サーバーに見える置き場所の名前は意味のない1文字：b=進行（保存） c=みんなへ（いるよ） d=申し出（参加など） */
@@ -36,7 +39,8 @@
     dup: '同じメッセージが2回届いた（2回目は無視）',
     old: '10分以上前のメッセージ（無視）',
     rule: '決まりに合わない進行（無視）',
-    room: 'この部屋の進行ではない（無視）'
+    room: 'この部屋の進行ではない（無視）',
+    ver: 'ちがう版のゲームの進行（無視。ページの再読み込みが必要）'
   };
   const ACTION_TEXT = {
     join: '参加', leave: '退出', setup: '設定', start: '開始', away: '席を外す', takeHost: '幹事の引き継ぎ',
@@ -80,9 +84,26 @@
     ・同じメッセージの再送は無視する。スマホごとに覚えるので、Room ごとに1つ作る。 */
   const tenc = new TextEncoder(), tdec = new TextDecoder();
   const canZip = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
-  async function zipBytes(bytes, pack) {
-    const st = new Blob([bytes]).stream().pipeThrough(pack ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'));
+  async function zipBytes(bytes) {
+    const st = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
     return new Uint8Array(await new Response(st).arrayBuffer());
+  }
+  /* 開きながら大きさを数え、MAX_PLAIN を超えたらやめる（小さく送って巨大に広がるものでメモリを使い切らないように） */
+  async function unzipBytes(bytes) {
+    const rd = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = [];
+    let n = 0;
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      n += value.length;
+      if (n > MAX_PLAIN) { rd.cancel().catch(() => {}); throw new Error('toobig'); }
+      parts.push(value);
+    }
+    const out = new Uint8Array(n);
+    let at = 0;
+    parts.forEach(p => { out.set(p, at); at += p.length; });
+    return out;
   }
   const newKey = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
   function Sec() {
@@ -102,7 +123,7 @@
       remember(set, q, v) { set.add(v); q.push(v); if (q.length > 8000) set.delete(q.shift()); },
       async seal(sub, obj) {
         let body = tenc.encode(JSON.stringify({ t: Date.now(), d: obj })), ver = 1;
-        if (body.length > 1200 && canZip) { body = await zipBytes(body, true); ver = 2; }
+        if (body.length > 1200 && canZip) { body = await zipBytes(body); ver = 2; }
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: tenc.encode('tj1|' + ver + '|' + sub) }, this.key, body));
         const out = new Uint8Array(13 + ct.length);
@@ -115,8 +136,10 @@
         const b = unb64u(wire), ver = b[0];
         if ((ver !== 1 && ver !== 2) || b.length < 29) throw new Error('format');
         const iv = b.slice(1, 13);
-        let pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: tenc.encode('tj1|' + ver + '|' + sub) }, this.key, b.slice(13)));
-        if (ver === 2) pt = await zipBytes(pt, false);
+        let pt;
+        try { pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: tenc.encode('tj1|' + ver + '|' + sub) }, this.key, b.slice(13))); }
+        catch (e) { throw new Error('decrypt'); }   // 鍵がちがう・書きかえられた
+        if (ver === 2) pt = await unzipBytes(pt);   // 大きすぎる（toobig）・この端末に開く道具がない、は別のエラーになる
         return { iv: b64u(iv), msg: JSON.parse(tdec.decode(pt)) };
       },
       reset() { this.key = null; this.kb = ''; this.root = ''; this.seen.clear(); this.seenQ = []; this.mine.clear(); this.mineQ = []; }
@@ -146,17 +169,22 @@
   }
   function mqttTransport() {
     let client = null, url = '', topics = [], onMsg = () => {}, onStat = () => {};
+    let gen = 0;   // つなぎ直すたびに増やす。つなぎ中に次のつなぎ直し（や end）が来たら、前のつなぎは後から終わっても捨てる
+    const drop = c => { try { c.end(true); } catch (e) { /* もう閉じている */ } };
     return {
       get url() { return url; },
       /* url を省くと BROKERS を順に試す。つなぎ直す時は前の接続を閉じる */
       async connect(want) {
         /* もう同じ所につながっている（部屋を作る時に先につないだ）なら、つなぎ直さない */
         if (client && client.connected && (!want || want === url)) { onStat('up'); return; }   // 購読は subscribe() で済んでいる
-        if (client) { const old = client; client = null; try { old.end(true); } catch (e) { /* もう閉じている */ } }
+        const my = ++gen;
+        if (client) { const old = client; client = null; drop(old); }
         const list = want ? [want] : BROKERS.map(b => b.url);
         let c = null, err = null;
         for (const u of list) {
-          try { c = await connectTo(u); url = u; break; } catch (e) { err = e; }
+          try { c = await connectTo(u); } catch (e) { err = e; }
+          if (my !== gen) { if (c) drop(c); return; }   // もう次のつなぎ直しが始まっている
+          if (c) { url = u; break; }
         }
         if (!c) throw err || new Error('noconnect');
         client = c;
@@ -177,7 +205,7 @@
       subscribe(list) { topics = list.slice(); if (client) client.subscribe(topics, { qos: 1 }); },
       onMessage(fn) { onMsg = fn; },
       onStatus(fn) { onStat = fn; },
-      end() { const c = client; client = null; if (c) { try { c.end(false); } catch (e) { /* もう閉じている */ } } }
+      end() { gen++; const c = client; client = null; if (c) { try { c.end(false); } catch (e) { /* もう閉じている */ } } }
     };
   }
   /* 同じブラウザのタブ同士（?net=local）。保存分は localStorage に置く */
@@ -271,7 +299,8 @@
     opts = { transport, key, code, pid, R, C, onState, onPeers, onRequest, onStatus, onLog,
              now?, timers?, store?, initial?, url? }
       now / timers / store はテストで差し替える。initial は幹事が部屋を作る時の最初の状態、url はつなぐ中継サーバー。
-    onStatus に来るもの：'up'（つながった）'down'（切れた）'stuck'（3分つながらない）'clash'（自分の操作が負けた） */
+    onStatus に来るもの：'up'（つながった）'down'（切れた）'stuck'（3分つながらない）'clash'（自分の操作が負けた）
+      'version'（ちがう版のゲームの進行が届いた。ページの再読み込みが必要） */
   function Room(opts) {
     const { transport, key, code, pid, R, C } = opts;
     const noop = () => {};
@@ -289,14 +318,18 @@
     const cancel = k => { if (tm[k]) { tm[k](); tm[k] = null; } };
     const lastSeen = {}, lastHi = {};   // lastSeen は何か届いた時刻、lastHi は「いるよ」が届いた時刻
     let state = null, closed = false, up = false, reported = '', fresh = false, announce = false, switching = false, peersKey = '';
+    let verTold = false;   // 版ちがいは1回だけ知らせる
     let rxChain = Promise.resolve();
 
-    const valid = m => !!m && m.v === 1 && Number.isInteger(m.seq) && m.seq >= 0 && typeof m.writer === 'string' &&
+    const VER = R.versionOf(C);   // この部屋で使う版。ちがう版の状態は使わない（盤が食い違うので）
+    const shapeOk = m => !!m && m.v === 1 && Number.isInteger(m.seq) && m.seq >= 0 && typeof m.writer === 'string' &&
       !!m.room && m.room.code === code && !!m.players && typeof m.players === 'object' && Array.isArray(m.order) && typeof m.phase === 'string';
+    const valid = m => shapeOk(m) && m.room.ver === VER;
     /* a が b より新しい（勝つ）なら正：seq が大きい方、同じなら writer が小さい方 */
     const compare = (a, b) => (a.seq !== b.seq ? a.seq - b.seq : a.writer === b.writer ? 0 : a.writer < b.writer ? 1 : -1);
     const save = () => store.set(saveKey, state);
-    function adopt(s) { state = s; save(); cb.onState(s); }
+    /* 画面の描き直しで例外が出ても、送る・受け取るは止めない */
+    function adopt(s) { state = s; save(); try { cb.onState(s); } catch (e) { warn(e); } }
 
     /* 手元の保存があればそこから。なければ幹事が作った最初の状態（つながったらすぐ置く） */
     const saved = store.get(saveKey, null);
@@ -341,6 +374,7 @@
     function write(action) {
       if (closed || watch || !state || !action) return Promise.resolve(false);
       const a = Object.assign({}, action, { at: now() });
+      if (typeof a.seed !== 'string' || !a.seed) a.seed = randomId(10);   // 乱数の種（なければマスの出来事などが毎回同じになる）
       if (!R.canAct(state, a)) return Promise.resolve(false);
       let next;
       try { next = R.apply(state, a, C); }
@@ -351,19 +385,34 @@
       scheduleAuto();
       return p.then(() => true);
     }
-    /* 自動の番：直前の番を書いたスマホが、1手ずつあけて続けて書く（設計書 5.8） */
+    /* 自動の番：直前の番を書いたスマホが、1手ずつあけて続けて書く（設計書 5.8）。
+       書いた本人がすぐ閉じた・画面を消した時のために、ほかのスマホも待つ。予備の順番（backupRank）が k 番目の人は
+       AUTO_BACKUP_MS×(k+1) たってもだれも書かなければ続ける（前の順番の人も画面を消していたら、次の人が続ける） */
     function scheduleAuto() {
       cancel('auto');
       const s = state;
-      if (closed || !s || s.phase !== 'play' || s.writer !== pid) return;
+      if (closed || watch || !s || s.phase !== 'play' || !s.players[pid]) return;
       const cur = R.current(s);
       if (!cur || !s.players[cur] || s.players[cur].away === 'no') return;
-      tm.auto = timers.after(AUTO_MS, () => {
+      const mine = s.writer === pid, rank = mine ? 0 : backupRank(s);
+      if (rank < 0) return;
+      tm.auto = timers.after(mine ? AUTO_MS : AUTO_BACKUP_MS * (rank + 1), () => {
         tm.auto = null;
         if (closed || state !== s) return;   // その間にだれかが書いた
         const a = R.autoAction(s, C, Math.random);
         if (a) write(a);
       });
+    }
+    /* 予備の順番：今の番から順に、席にいてつながっている人（書いた本人を除く）の中で自分が何番目か。入っていなければ -1 */
+    function backupRank(s) {
+      let k = 0;
+      for (let j = 0; j < s.order.length; j++) {
+        const id = s.order[(s.turn + j) % s.order.length], p = s.players[id];
+        if (!p || p.away !== 'no' || id === s.writer || !isOnline(id)) continue;
+        if (id === pid) return k;
+        k++;
+      }
+      return -1;
     }
     function request(msg) { publish('up', Object.assign({}, msg, { f: pid })); }
 
@@ -406,7 +455,13 @@
         return;
       }
       let o;
-      try { o = await sec.open(sub, payload); } catch (e) { return ng(sub, 'bad', payload); }
+      try { o = await sec.open(sub, payload); }
+      catch (e) {
+        /* 進行の置き場所に、鍵で開けないもの・形のちがうものが置かれた（保存分が上書きされたかもしれない）：手元の状態を置き直す。
+           開けたのに大きすぎる・この端末に開く道具がない、の時は置き直さない（置き直しが続いてしまうので） */
+        if (sub === 'state' && state && (e.message === 'decrypt' || e.message === 'format')) scheduleReplace();
+        return ng(sub, 'bad', payload);
+      }
       const own = sec.mine.has(o.iv);
       /* 保存分は、つなぎ直すたびにもう一度届くので、重複・古さの判定から外す */
       if (!retained) {
@@ -432,9 +487,14 @@
       onUp(m);
     }
     function onStateMsg(m, wire) {
-      if (!valid(m)) return ng('state', 'room', wire);
+      if (!shapeOk(m)) return ng('state', 'room', wire);
+      if (m.room.ver !== VER) {   // ちがう版のゲームで書かれた（このスマホか相手のページが古い）
+        ng('state', 'ver', wire);
+        if (!verTold) { verTold = true; cb.onStatus('version'); }
+        return;
+      }
       /* writer は「書いた人」で「送った人」ではない（置き直しもある）ので、つながっている判断には使わない */
-      if (!state) { fresh = true; adopt(m); return; }
+      if (!state) { fresh = true; adopt(m); scheduleAuto(); return; }
       const d = compare(m, state);
       if (d === 0) { fresh = true; cancel('replace'); return; }
       if (d < 0) {   // 手元の方が新しい：サーバーの保存を置き直す（書いた本人はすぐ、ほかの人は少し待って）
@@ -442,9 +502,11 @@
         return;
       }
       if (m.seq === state.seq + 1 && !(m.last && R.canAct(state, m.last))) return ng('state', 'rule', wire);
-      const lost = m.seq === state.seq && state.writer === pid;
+      /* 自分の書き込みが負けた。自動の番を代わりに書いただけなら、本人は何も押していないので知らせない */
+      const lost = m.seq === state.seq && state.writer === pid && !(state.last && state.last.auto === true);
       fresh = true; cancel('replace');
       adopt(m);
+      scheduleAuto();
       if (lost) cb.onStatus('clash');
     }
     function onUp(m) {
@@ -532,5 +594,5 @@
     };
   }
 
-  root.JinseiSync = { BROKERS, KEEP_SEC, SUBS, newKey, Sec, FakeBus, makeTransport, Room };
+  root.JinseiSync = { VERSION, BROKERS, KEEP_SEC, SUBS, newKey, Sec, FakeBus, makeTransport, Room };
 })(typeof window !== 'undefined' ? window : globalThis);

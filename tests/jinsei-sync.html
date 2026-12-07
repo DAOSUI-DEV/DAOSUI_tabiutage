@@ -364,6 +364,209 @@ test('自動の番: write のあと今の番の人が away なら、書いた本
   rs.forEach(r => eq(r.state.seq, me.state.seq, '全員そろう'));
 });
 
+test('自動の番の予備: 自分の番で「最後まで自動」にしてすぐ閉じても、まとめ役が5秒後に続きを書く', async () => {
+  const { w, rs, roomOf } = await threePlayers();
+  ok(await roomOf('P1').write({ type: 'start', by: 'P1' }));
+  await w.settle();
+  const cur = R.current(roomOf('P1').state), me = roomOf(cur);
+  ok(await me.write({ type: 'away', by: cur, id: cur, mode: 'auto' }), '自分の番で「最後まで自動」');
+  await me.close();   // 部屋を出た・すぐ画面を消した（1.2秒後に続きを書くタイマーも止まる）
+  await w.settle();
+  const others = rs.filter(r => r !== me), seq0 = others[0].state.seq, mark = w.bus.log.length;
+  await w.clock.advance(4000, w);
+  eq(others[0].state.seq, seq0, '4秒では書かない（書いた本人が続けるのを待つ）');
+  await w.clock.advance(2000, w);
+  ok(others[0].state.seq > seq0, '予備のまとめ役が続きを書いた');
+  eq(others.filter(r => w.stateSentBy(r, mark) > 0).length, 1, '書いたのは1台だけ');
+  others.forEach(r => eq(r.state.seq, others[0].state.seq, '全員そろう'));
+});
+
+test('自動の番の予備: まとめ役も画面を消していたら、次の人が順に（5秒ずつあとで）続きを書く', async () => {
+  const w = await makeWorld();
+  const ids = ['P1', 'P2', 'P3', 'P4'];
+  const rs = [w.open('P1', { initial: joined(lobby('P1'), ['P2', 'P3', 'P4']) })];
+  await w.settle();
+  rs.push(w.open('P2'), w.open('P3'), w.open('P4'));
+  await w.settle();
+  const roomOf = pid => rs[ids.indexOf(pid)];
+  ok(await roomOf('P1').write({ type: 'start', by: 'P1' }));
+  await w.settle();
+  const s = roomOf('P1').state, i0 = s.order.indexOf(R.current(s)), at = k => s.order[(i0 + k) % 4];
+  ok(await roomOf(at(1)).write({ type: 'away', by: at(1), id: at(1), mode: 'auto' }), '次の人が「最後まで自動」');
+  await w.settle();
+  const a0 = roomOf(at(0));
+  for (let i = 0; i < 20 && R.current(a0.state) === at(0); i++) {
+    ok(await a0.write(R.proxyAction(a0.state, C, R.rng('t4/' + i), at(0))), '自分の番を進める');
+    await w.settle();
+  }
+  eq(R.current(a0.state), at(1), '自動の人の番になった');
+  await a0.close();              // 書いた本人は画面を消した
+  await roomOf(at(2)).close();   // 次に続けるはずの人も画面を消していた（60秒は「つながっている」扱い）
+  const d = roomOf(at(3)), seq0 = d.state.seq, mark = w.bus.log.length;
+  await w.clock.advance(9000, w);
+  eq(d.state.seq, seq0, '9秒ではまだ書かない（前の順番の人を待つ）');
+  await w.clock.advance(2000, w);
+  ok(d.state.seq > seq0, '10秒で次の順番の人が書いた');
+  ok(w.stateSentBy(d, mark) > 0, '書いたのはその人');
+});
+
+test('自動の番の予備: 2台が同時に続きを書いても、押していない人に「同時に押した」を出さない', async () => {
+  const { w, rs, roomOf } = await threePlayers();
+  ok(await roomOf('P1').write({ type: 'start', by: 'P1' }));
+  await w.settle();
+  const cur = R.current(roomOf('P1').state), me = roomOf(cur);
+  ok(await me.write({ type: 'away', by: cur, id: cur, mode: 'auto' }));
+  await me.close();
+  await w.settle();
+  const others = rs.filter(r => r !== me), mark = w.bus.log.length;
+  w.bus.hold(true);   // 届くのが遅れて、先に書いた人の進行が次の人に届かない
+  await w.clock.advance(11000, w);
+  w.bus.hold(false);
+  await w.settle();
+  await w.clock.advance(5000, w);
+  ok(others.every(r => w.stateSentBy(r, mark) > 0), '前提：2台とも書いた');
+  ok(others.every(r => !r.status.includes('clash')), '「同時に押した」は出ない');
+  eq([others[0].state.seq, others[0].state.writer], [others[1].state.seq, others[1].state.writer], '全員そろう');
+});
+
+test('復旧: 開けたけれど大きすぎる進行（圧縮の爆弾）では置き直さない（開けない端末の置き直しが続かないように）', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const t = w.bus.transport();
+  await t.connect();
+  const bomb = await w.sec.seal('state', Object.assign(withSeq(lobby('P1'), 9, 'P0'), { pad: 'a'.repeat(1200000) }));
+  t.publish(w.stateTopic, bomb, { retain: true, qos: 1 });
+  await w.settle();
+  await w.clock.advance(5000, w);
+  eq(w.bus.retained(w.stateTopic) === bomb, true, '置き直さない');
+  eq(h.state.seq, 0, '使わない');
+  ok(h.logs.some(e => e.dir === 'ng' && e.sub === 'state'), '通信ログに「開けなかった」');
+});
+
+test('write: 操作に乱数の種（seed）がなければ付ける。付いていればそのまま', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  await w.settle();
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 3 }));
+  const a = h.state.last.seed;
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 5 }));
+  const b = h.state.last.seed;
+  ok(typeof a === 'string' && a.length >= 8, '種が付く');
+  ok(a !== b, '毎回ちがう種');
+  ok(await h.write({ type: 'start', by: 'P1', seed: 'fixed7' }));
+  eq(h.state.last.seed, 'fixed7', '付いている種は変えない');
+});
+
+test('画面の描き直しで例外が出ても、書いた進行は送る（受け取る側も止まらない）', async () => {
+  const w = await makeWorld();
+  let boom = false;
+  const h = w.open('P1', { initial: lobby('P1'), onState: () => { if (boom) throw new Error('render'); } });
+  await w.settle();
+  const b = w.open('P2', { onState: () => { if (boom) throw new Error('render'); } });
+  await w.settle();
+  boom = true;
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 3 }), 'write は true');
+  await w.settle();
+  eq((await w.retainedState()).seq, 1, 'サーバーに置いた');
+  eq(b.state.seq, 1, '相手に届く');
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 5 }), '次も書ける');
+  await w.settle();
+  eq(b.state.seq, 2, '受け取る側も続けて受け取れる');
+});
+
+test('版ちがい: 部屋の版（room.ver）がちがう進行は使わず・保存せず、onStatus に version を1回だけ出す', async () => {
+  eq(S.VERSION, R.VERSION, 'sync.js と rules.js の版がそろっている');
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const other = () => { const s = withSeq(lobby('P1'), 5, 'P0'); s.room.ver = 'j0.old'; return s; };
+  await w.inject(other());
+  await w.inject(other());
+  eq(h.state.seq, 0, '使わない');
+  eq(h.store.get(SAVE_KEY).seq, 0, '保存もしない');
+  eq(h.status.filter(k => k === 'version').length, 1, '版ちがいを1回だけ知らせる');
+  ok(h.logs.some(e => e.dir === 'ng' && e.sub === 'state'), '通信ログに「無視」');
+});
+
+test('版ちがい: サーバーや手元に残っている、ちがう版の進行からは始めない（サーバーの保存も上書きしない）', async () => {
+  const w = await makeWorld();
+  const old = withSeq(lobby('P1'), 5, 'P1');
+  old.room.ver = 'j0.old';
+  await w.inject(old, true);
+  const b = w.open('P2', { store: memStore({ [SAVE_KEY]: old }) });
+  await w.settle();
+  await w.clock.advance(5000, w);
+  eq(b.state, null, '手元の保存・サーバーの保存のどちらも使わない');
+  ok(b.status.includes('version'), '版ちがいを知らせる');
+  eq((await w.retainedState()).room.ver, 'j0.old', 'サーバーの保存はそのまま');
+});
+
+test('復旧: 進行の置き場所に開けないもの（ちがう鍵・壊れた）が置かれたら、手元の状態を置き直す', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const bad = S.Sec();
+  await bad.use(S.newKey());
+  const t = w.bus.transport();
+  await t.connect();
+  t.publish(w.stateTopic, await bad.seal('state', withSeq(lobby('P1'), 9, 'P0')), { retain: true, qos: 1 });
+  await w.settle();
+  await w.clock.advance(5000, w);
+  const r = await w.retainedState().catch(() => null);
+  eq(r && [r.seq, r.writer], [h.state.seq, h.state.writer], '置き直した（手元と同じ状態）');
+  eq(h.state.seq, 0, '手元はそのまま');
+  const b = w.open('P2');
+  await w.settle();
+  eq(b.state && b.state.seq, 0, '後から来た人も受け取れる');
+});
+
+test('暗号: 開くと1MBを超えるほど広がる圧縮は開かない。ふつうの大きさは開ける', async () => {
+  const w = await makeWorld();
+  const big = await w.sec.seal('ev', { k: 'hi', f: 'P1', pad: 'a'.repeat(1200000) });
+  ok(big.length < 100000, '前提：送る中身は小さい（圧縮が効いている）');
+  let why = '';
+  try { await w.sec.open('ev', big); } catch (e) { why = e.message; }
+  eq(why, 'toobig', '開かない');
+  const small = await w.sec.seal('ev', { k: 'hi', f: 'P1', pad: 'a'.repeat(50000) });
+  eq((await w.sec.open('ev', small)).msg.d.pad.length, 50000, 'ふつうの大きさは開ける');
+});
+
+test('MQTT: つなぎ中に別のサーバーへつなぎ直したら、あとから頼んだ方だけ残し、前の接続は閉じる', async () => {
+  const made = [], saved = window.mqtt;
+  window.mqtt = {
+    connect(url, o) {
+      const ev = {};
+      const c = {
+        url, options: o, connected: false, ended: false,
+        on(k, f) { (ev[k] = ev[k] || []).push(f); return c; },
+        once(k, f) { return c.on(k, f); },
+        fire(k) { (ev[k] || []).slice().forEach(f => f()); },
+        end() { c.ended = true; c.connected = false; },
+        subscribe() {}, publish() {}
+      };
+      made.push(c);
+      return c;
+    }
+  };
+  try {
+    const t = S.makeTransport('mqtt');
+    const p1 = t.connect('wss://h.test/mqtt');
+    const p2 = t.connect('wss://e.test/mqtt');   // つなぎ中に「別のサーバーへ」
+    eq(made.map(c => c.url), ['wss://h.test/mqtt', 'wss://e.test/mqtt'], '前提：2本つなぎに行っている');
+    const [h, e] = made;
+    e.connected = true; e.fire('connect');
+    await p2;
+    h.connected = true; h.fire('connect');   // 前の接続が遅れてつながった
+    await p1;
+    eq(t.url, 'wss://e.test/mqtt', 'あとから頼んだサーバーのまま');
+    ok(h.ended, '前の接続は閉じた');
+    ok(!e.ended, 'いまの接続は閉じない');
+    t.end();
+    ok(e.ended, 'end で閉じる');
+  } finally { window.mqtt = saved; }
+});
+
 MiniTest.run();
 </script>
 </body>

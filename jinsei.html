@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1d2d5c">
@@ -41,6 +41,8 @@
   --f-display:"Dela Gothic One","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif;
   --f-body:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
   --r:14px;
+  /* 文字・枠のコントラスト用（危険ボタンの地＝白文字5.4、警告の文字5.9、つながっている5.6、入力欄の枠3.7、フォーカスの輪郭10以上） */
+  --danger-bg:#c3352b;--bad-text:#a3271f;--good-text:#116b41;--line-strong:#7a83a3;--focus:#22356b;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -49,6 +51,7 @@
     --wood:#3d3323;--wood-edge:#6a5534;--on-wood:#f4e7cc;--primary:#9db1f0;--on-primary:#0b1230;
     --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
     --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
+  --danger-bg:#c3352b;--bad-text:#ff7466;--good-text:#43c98e;--line-strong:#6878b8;--focus:#f4bb2a;
   }
 }
 :root[data-theme="dark"]{
@@ -57,6 +60,7 @@
   --wood:#3d3323;--wood-edge:#6a5534;--on-wood:#f4e7cc;--primary:#9db1f0;--on-primary:#0b1230;
   --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
   --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
+  --danger-bg:#c3352b;--bad-text:#ff7466;--good-text:#43c98e;--line-strong:#6878b8;--focus:#f4bb2a;
 }
 *,*::before,*::after{box-sizing:border-box}
 html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);-webkit-text-size-adjust:100%}
@@ -66,7 +70,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 img{max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 
 /* ヘッダー */
 .bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;display:flex;align-items:center;gap:8px;min-height:52px;background:var(--head-bg);color:var(--head-fg);padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));border-bottom:3px solid var(--gold)}
@@ -103,7 +107,7 @@ button{cursor:pointer;touch-action:manipulation}
 .btn:disabled{opacity:.45;pointer-events:none}
 .btn.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
 .btn.gold{background:var(--gold);color:var(--on-gold);border-color:transparent}
-.btn.danger{background:var(--bad);color:#fff;border-color:transparent}
+.btn.danger{background:var(--danger-bg);color:#fff;border-color:transparent}
 .btn.ghost{background:transparent}
 .btn.big{width:100%;min-height:60px;font-size:18px;border-radius:16px}
 .btn.wide{width:100%}
@@ -113,7 +117,7 @@ button{cursor:pointer;touch-action:manipulation}
 /* 入力 */
 .field{display:flex;flex-direction:column;gap:6px}
 .field > label,.label{font-size:14px;font-weight:700}
-.input,.textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:17px;line-height:1.5}
+.input,.textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface);font-size:17px;line-height:1.5}
 .textarea{min-height:110px;resize:vertical;font-size:15px;word-break:break-all}
 .input:focus,.textarea:focus{border-color:var(--ai);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ai) 25%,transparent)}
 .hint{margin:0;font-size:13px;color:var(--muted)}
@@ -157,7 +161,7 @@ button{cursor:pointer;touch-action:manipulation}
 .choice-big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:16px 18px;min-height:72px}
 .choice-big small{font-weight:500;font-size:13px;opacity:.85}
 .status{font-size:14px;font-weight:700;margin:0}
-.status.ng{color:var(--bad)}
+.status.ng{color:var(--bad-text)}
 .notice{background:var(--gold-soft);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:0}
 .notice.alert{background:var(--bad-soft);border:1px solid var(--bad)}
 
@@ -173,8 +177,8 @@ button{cursor:pointer;touch-action:manipulation}
 .members .tag-host{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--ai);color:var(--on-ai)}
 .members .rdy{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--good);color:#fff}
 .members .rtt{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
-.members .rtt.good{color:var(--good)}
-.members .rtt.bad{color:var(--bad)}
+.members .rtt.good{color:var(--good-text)}
+.members .rtt.bad{color:var(--bad-text)}
 .members .mini{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:14px;line-height:1;padding:0}
 
 .optrow{display:flex;flex-direction:column;gap:6px}
@@ -187,7 +191,7 @@ button{cursor:pointer;touch-action:manipulation}
 .ranks .nm{font-weight:700;font-size:17px;word-break:break-all}
 .ranks .nm small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
 .ranks .sc{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-.ranks .plus{color:var(--good);font-size:13px;margin-left:4px}
+.ranks .plus{color:var(--good-text);font-size:13px;margin-left:4px}
 .ranks li.top{background:var(--gold);color:var(--on-gold);border-color:transparent}
 .ranks li.top .pos,.ranks li.top .nm small,.ranks li.top .plus{color:var(--on-gold)}
 .big-title{font-family:var(--f-display);font-size:30px;line-height:1.3;text-align:center;margin:0;word-break:break-all}
@@ -198,7 +202,7 @@ button{cursor:pointer;touch-action:manipulation}
 .secure{background:var(--good-soft);border-color:transparent}
 .logv{gap:12px}
 .logv .secbox{padding:12px 14px;border-radius:12px;background:var(--good-soft)}
-.logv .secbox .on{font-weight:700;color:var(--good);display:flex;align-items:center;gap:6px}
+.logv .secbox .on{font-weight:700;color:var(--good-text);display:flex;align-items:center;gap:6px}
 .logv .kv{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:8px 0 0;font-size:13px}
 .logv .kv dt{font-weight:700;color:var(--muted);font-size:12px;margin-top:6px}
 .logv .kv dd{margin:0;word-break:break-all}
@@ -208,7 +212,7 @@ button{cursor:pointer;touch-action:manipulation}
 .logv .mono,.logv .wire{font-family:ui-monospace,Menlo,monospace;font-size:11px;word-break:break-all;line-height:1.45}
 .logv .verdict{margin:0;padding:10px 12px;border-radius:12px;font-weight:700;font-size:14px}
 .logv .verdict.ok{background:var(--surface-2)}
-.logv .verdict.warn{background:var(--bad-soft);color:var(--bad)}
+.logv .verdict.warn{background:var(--bad-soft);color:var(--bad-text)}
 .logv .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .logv .stats div{padding:8px;border-radius:12px;background:var(--surface-2);text-align:center;font-size:12px}
 .logv .stats b{display:block;font-size:20px}
@@ -219,16 +223,16 @@ button{cursor:pointer;touch-action:manipulation}
 .loglist .dir{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--surface)}
 .loglist li.tx .dir{background:var(--ai);color:var(--on-ai)}
 .loglist li.ng{background:var(--bad-soft)}
-.loglist li.ng .dir{background:var(--bad);color:#fff}
+.loglist li.ng .dir{background:var(--danger-bg);color:#fff}
 .loglist .k{font-weight:700}
 .loglist.people li{grid-template-columns:auto minmax(0,1fr)}
-.netpill{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);z-index:45;padding:6px 14px;border-radius:999px;background:var(--bad);color:#fff;font-size:13px;font-weight:700;box-shadow:var(--shadow);max-width:calc(100% - 24px);text-align:center}
+.netpill{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);z-index:45;padding:6px 14px;border-radius:999px;background:var(--danger-bg);color:#fff;font-size:13px;font-weight:700;box-shadow:var(--shadow);max-width:calc(100% - 24px);text-align:center}
 
 /* ===== 人生道中すごろく ===== */
 .members li{min-height:52px}
 .members .nm small{font-weight:500;font-size:12px;color:var(--muted);margin-left:4px}
 .members .conn{flex:0 0 auto;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
-.members .conn.on{background:var(--good-soft);color:var(--good)}
+.members .conn.on{background:var(--good-soft);color:var(--good-text)}
 .members .conn.off{background:var(--surface);color:var(--muted);border:1px dashed var(--line)}
 .members .mini{width:48px;height:48px;font-size:18px}
 .seatlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -333,11 +337,17 @@ body.board .wrap{max-width:1100px}
   <button class="bar-btn" id="helpBtn" type="button">遊び方</button>
 </header>
 <div class="netpill" id="netPill" role="status" hidden>通信が切れた。つなぎ直してるよ…</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <main class="wrap">
   <div class="notice alert stuck" id="stuckBox" role="alert" hidden>
-    <p class="m0">中継サーバーに3分つながっていない。みんなで声をかけ合って、全員このボタンを押してね。</p>
+    <p class="m0" id="stuckText"></p>
     <button class="btn primary" id="switchBtn" type="button">別の中継サーバーに移る</button>
+  </div>
+  <div class="notice alert stuck" id="fatalBox" role="alert" hidden>
+    <p class="m0" id="fatalText"></p>
+    <button class="btn primary" id="reloadBtn" type="button">ページを再読み込み</button>
+    <button class="btn" id="fatalLeave" type="button">部屋を出る</button>
   </div>
 
   <!-- はじめ -->
@@ -493,7 +503,7 @@ body.board .wrap{max-width:1100px}
 
   <!-- 観戦（盤・実況・順番を大きく。参加者には数えない） -->
   <section id="sBoard" class="screen" hidden>
-    <div class="row"><p class="eyebrow m0">部屋 <span class="num" id="bCode">-----</span>・<span id="bWho">観戦中（参加者には数えない）</span></p><span class="spacer"></span><button class="btn sm" id="bExit" type="button">観戦をやめる</button></div>
+    <div class="row"><h2 class="eyebrow m0">部屋 <span class="num" id="bCode">-----</span>・<span id="bWho">観戦中（参加者には数えない）</span></h2><span class="spacer"></span><button class="btn sm" id="bExit" type="button">観戦をやめる</button></div>
     <div class="turnbar bturn" id="bTurn"></div>
     <div class="party" id="bParty" hidden></div>
     <div class="bcols">
@@ -566,24 +576,29 @@ function ask(msg, opt = {}) {
   const { ok = 'OK', cancel = 'やめる', danger = false } = opt;
   return new Promise(res => {
     const prev = document.activeElement;
-    const close = v => { dlg.remove(); if (prev && prev.focus) prev.focus(); res(v); };
+    const close = v => { dlg.remove(); if (prev && prev.isConnected && prev.focus) prev.focus(); res(v); };
     const okBtn = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok);
-    const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === dlg && cancel) close(false); } },
+    const noBtn = cancel ? h('button', { class: 'btn', onclick: () => close(false) }, cancel) : null;
+    const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true',
+      onclick: e => { if (e.target === dlg && cancel) close(false); },
+      onkeydown: e => { if (e.key === 'Escape' && cancel) close(false); } },
       h('div', { class: 'modal-card' },
         h('p', { class: 'modal-msg' }, msg),
-        h('div', { class: 'modal-actions' }, cancel ? h('button', { class: 'btn', onclick: () => close(false) }, cancel) : null, okBtn)));
+        h('div', { class: 'modal-actions' }, noBtn, okBtn)));
     document.body.append(dlg);
-    okBtn.focus();
+    (danger && noBtn ? noBtn : okBtn).focus();   // 取り消せない操作（外す・清算する）は、Enter ですぐ実行されないよう「やめる」から
   });
 }
 function sheet(title, bodyNode) {
-  const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onclick: e => { if (e.target === dlg) dlg.remove(); } },
-    h('div', { class: 'modal-card rules' },
-      h('h2', { class: 'h2' }, title),
-      bodyNode,
-      h('button', { class: 'btn primary wide', onclick: () => dlg.remove() }, 'とじる')));
+  const prev = document.activeElement;
+  const close = () => { if (!dlg.isConnected) return; dlg.remove(); if (prev && prev.isConnected && prev.focus) prev.focus(); };
+  const head = h('h2', { class: 'h2', tabindex: '-1' }, title);
+  const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title,
+    onclick: e => { if (e.target === dlg) close(); },
+    onkeydown: e => { if (e.key === 'Escape') close(); } },
+    h('div', { class: 'modal-card rules' }, head, bodyNode, h('button', { class: 'btn primary wide', onclick: close }, 'とじる')));
   document.body.append(dlg);
-  $('button', dlg).focus();
+  head.focus();   // 題名から読む（メニューの最初の操作にいきなり入らない）。閉じたら開く前の場所へ戻す
 }
 
 /* コピー・共有 */
@@ -677,15 +692,23 @@ const NET = params.get('net') === 'local' ? 'local' : 'mqtt';   // ?net=local �
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const MAX_PLAYERS = 10;
 const MODE_LIST = [1, 2, 3, 5];
-const ME_KEY = 'tabi.jinsei.me', SESSION_KEY = 'tabi.jinsei.session';
+const ME_KEY = 'tabi.jinsei.me', SESSION_KEY = 'tabi.jinsei.session', STATE_PREFIX = 'tabi.jinsei.state.';
 const SESSION_TTL_MS = 24 * 3600 * 1000;   // これより前に入っていた部屋は「さっきの部屋」に出さない
 const FIND_MS = 6000;                       // 部屋の状態が届くのを待つ時間。過ぎたら次の中継サーバーを見る
+const PAGE_VERSION = 'j1';                  // rules.js・sync.js の VERSION と同じにする（ファイルの新旧が混ざったら知らせる）
+const ALONE_MS = 70000;                     // 中継サーバーを移ったあと、これだけほかの人が見えなければ知らせる（「いるよ」の60秒より長く）
+const STUCK_TEXT = {
+  down: '中継サーバーに3分つながっていない。みんなも止まっているなら、声をかけ合って全員このボタンを押してね。自分だけなら、先に Wi-Fi を切って（モバイルデータにして）みてね。',
+  alone: '移った先の中継サーバーに、ほかの人が見つからない。もう一度押すと次の中継サーバーへ移る（押すたびに順に回って、元のサーバーにも戻る）。'
+};
 const JOIN_RETRY_MS = 4000, JOIN_TRIES = 5; // 参加の申し出をくり返す間隔と回数
 const LOCK_SVG = '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
 const clipText = (v, n) => Array.from(String(v == null ? '' : v).trim()).slice(0, n).join('').trim();
 const clipName = v => clipText(v, C.LIMITS.nameMax);
 const net = (on, text) => { const p = $('#netPill'); if (text) p.textContent = text; p.hidden = !on; };
-const cryptoOk = () => !!(window.crypto && crypto.subtle && window.TextEncoder);
+/* 暗号化と圧縮（大きい進行は圧縮して送る）が使えるか。iOS 16.4 より前の Safari には圧縮の道具がない */
+const cryptoOk = () => !!(window.crypto && crypto.subtle && window.TextEncoder && window.CompressionStream && window.DecompressionStream);
+const OLD_BROWSER_TEXT = 'このブラウザでは遊べない。iPhone を iOS 16.4 以降にして、Safari で開いてね';
 
 /* 名前は tabi.jinsei.me。初めてなら、ほかのゲームで入れた名前を借りる（設計書 7.3） */
 const me = { name: (() => {
@@ -708,7 +731,7 @@ const WATCH_KEY = 'tabi.jinsei.watch';   // 観戦中の部屋。タブを閉じ
 const MEM_STORE = { get: (k, d) => d, set() {}, del() {} };   // 観戦は手元に状態を保存しない（同じスマホの参加者の保存を上書きしない）
 const PEER_GRACE_MS = 25000;   // 観戦は「いるよ」を出さないので返事が来ない。みんなの合図（20秒ごと）を1回聞くまでは「つながってない」を出さない
 let watchSince = 0;
-let wasIn = false, stuck = false, findTimer = 0, joinTimer = 0, joinTries = 0, joinState = 'idle';
+let wasIn = false, stuck = false, stuckKind = 'down', findTimer = 0, joinTimer = 0, joinTries = 0, joinState = 'idle';
 
 /* ===== 通信ログ（このスマホのメモリの中だけ。party.html の Log を写した） ===== */
 const hhmmss = t => new Date(t).toTimeString().slice(0, 8);
@@ -833,13 +856,22 @@ function startRoom(o) {
 function stopRoom() {
   clearTimeout(findTimer); clearTimeout(joinTimer); findTimer = 0; joinTimer = 0;
   if (room) { const r = room; room = null; r.close().catch(() => {}); }
-  S = null; stuck = false; paintStuck(); net(false);
+  S = null; stuck = false; paintStuck(); fatal(''); net(false);
   WATCH = false; viewBoard = false; document.body.classList.remove('board');
 }
-function forgetRoom() { if (WATCH) watchSeat.del(); else seatStore.del(SESSION_KEY); stopRoom(); }
+/* 部屋を閉じる：席の記録と、手元に置いた状態（tabi.jinsei.state.<部屋>）を消す。観戦はこのタブの記録だけ */
+function forgetRoom() {
+  const r = room, code = CODE, watch = WATCH;
+  if (watch) watchSeat.del(); else seatStore.del(SESSION_KEY);
+  stopRoom();
+  if (watch || !code) return;
+  const drop = () => store.del(STATE_PREFIX + code);
+  drop();
+  if (r) r.idle().then(drop, drop);   // 閉じる途中に届いた進行で保存し直されても、あとで消す
+}
 /* 観戦：名簿に入らず、受け取るだけ（いるよ・申し出・進行を送らない）。席の保存は使わず、このタブにだけ覚える */
 function startWatch(t) {
-  if (!cryptoOk()) { toast('このブラウザでは暗号化が使えない。Safariを最新にしてね', 3500); home(); return; }
+  if (!cryptoOk()) { toast(OLD_BROWSER_TEXT, 3500); home(); return; }
   const b = brokerOf(t.code);
   if (!b && NET !== 'local') { toast('リンクがちがうみたい。幹事にもう一度送ってもらってね', 3500); home(); return; }
   watchSeat.set(t);
@@ -854,7 +886,7 @@ async function createRoom() {
   const name = clipName($('#cName').value);
   if (!name) { toast('名前を入れてね'); $('#cName').focus(); return; }
   const st = $('#createStatus');
-  if (!cryptoOk()) { st.className = 'status ng'; st.textContent = 'このブラウザでは暗号化が使えない。Safariを最新にしてね'; return; }
+  if (!cryptoOk()) { st.className = 'status ng'; st.textContent = OLD_BROWSER_TEXT; return; }
   me.name = name; saveMe();
   st.className = 'status'; st.textContent = 'つないでるよ…';
   $('#createBtn').disabled = true;
@@ -882,7 +914,7 @@ function openJoin(target) {
 }
 let joinTarget = null;
 function joinRoom(target, name) {
-  if (!cryptoOk()) { toast('このブラウザでは暗号化が使えない。Safariを最新にしてね', 3500); return; }
+  if (!cryptoOk()) { toast(OLD_BROWSER_TEXT, 3500); return; }
   const b = brokerOf(target.code);
   if (!b && NET !== 'local') { toast('リンクがちがうみたい。幹事にもう一度送ってもらってね', 3500); return; }
   me.name = clipName(name); saveMe();
@@ -938,21 +970,43 @@ function onState(s) {
   const before = S;
   S = s;
   clearTimeout(findTimer); findTimer = 0;
-  if (WATCH) { onTransition(before, s); render(); return; }
+  if (WATCH) { paint(before, s); return; }
   saveSession();
   if (S.players[PID]) { wasIn = true; joinState = 'idle'; clearTimeout(joinTimer); joinTimer = 0; }
   else if (wasIn) { toast('幹事が部屋から外したよ', 3500); forgetRoom(); home(); return; }
   else if (S.phase === 'lobby' && joinState === 'idle') requestJoin();
-  onTransition(before, s);
-  render();
+  paint(before, s);
+}
+/* 描き直す。例外が出たら知らせる（次の描き直しがうまくいけば消す） */
+function paint(before, s) {
+  try { onTransition(before, s); render(); if (fatalKind === 'render') fatal(''); }
+  catch (e) { console.error(e); fatal('画面の表示でエラーが出た。ページを再読み込みしてね（進行はみんなのスマホに残っている）', 'render'); }
 }
 function onStatus(k) {
   if (k === 'up') { stuck = false; paintStuck(); net(false); saveSession(); }
   else if (k === 'down') net(true, '通信が切れた。つなぎ直してるよ…');
-  else if (k === 'stuck') { stuck = true; paintStuck(); }
+  else if (k === 'stuck') { stuck = true; stuckKind = 'down'; paintStuck(); }
+  else if (k === 'version') {
+    clearTimeout(findTimer); findTimer = 0;   // 部屋は見つかっている。ほかの中継サーバーを探しに行かない
+    $('#wStatus').className = 'status ng'; $('#wStatus').textContent = 'この部屋は、ちがう版のゲームで遊んでいるみたい';
+    fatal('この部屋は、ちがう版のゲームで遊んでいるみたい。ページを再読み込みしてね。直らない時は、幹事も一度ページを再読み込みしてから、部屋を作り直してね（みんな新しいリンクで入り直す）', 'version');
+  }
   else if (k === 'clash') { toast('ほかの人と同時に押したみたい。今の画面を確かめてね', 3000); Sound.buzz(); }
 }
-function paintStuck() { $('#stuckBox').hidden = !(stuck && room); }
+function paintStuck() { $('#stuckBox').hidden = !(stuck && room); $('#stuckText').textContent = STUCK_TEXT[stuckKind]; }
+/* 続けられない時の知らせ（版ちがい・表示のエラー）。空の文字で消す。kind は 'version'・'render'・'files' */
+let fatalKind = '';
+function fatal(text, kind) {
+  fatalKind = text ? kind || '' : '';
+  $('#fatalBox').hidden = !text;
+  $('#fatalText').textContent = text || '';
+  $('#fatalLeave').hidden = !room;
+}
+/* 部屋に入ったまま読み込み直す（同じスマホなら同じ席に戻る） */
+function reloadPage() {
+  if (room && CODE) { try { history.replaceState(null, '', roomLink(WATCH)); } catch (e) { /* そのまま読み込み直す */ } }
+  location.reload();
+}
 /* 自分の操作を書く。書けなかったら知らせる */
 async function act(a) {
   if (!room || !S) return false;
@@ -1266,6 +1320,7 @@ function renderMine(mine) {
     mine.skip ? h('span', { class: 'tag' }, '1回休み' + (mine.skip > 1 ? '×' + mine.skip : '')) : null);
   const away = $('#gAway');
   away.hidden = mine.done || mine.away === 'no';
+  unstick(away);   // 「席に戻る」は固定のボタン。押したあと状態が進んだら、また押せるようにする
   $('#gAwayText').textContent = mine.away === 'auto' ? '最後まで自動になってる。あなたの番は自動で進む（順位には残る）。' : '席を外してる。あなたの番は自動で進む。';
 }
 function renderTurn(mine, cur) {
@@ -1479,7 +1534,7 @@ function turnTimer() {
   box.textContent = '';
   if (!S || !room || S.phase !== 'play' || !S.players[PID]) return;
   const cur = R.current(S), st = S.step, mine = S.players[PID], now = Date.now(), isHost = S.room.hostId === PID;
-  const key = cur + '|' + JSON.stringify(st);
+  const key = cur + '|' + S.turnNo + '|' + JSON.stringify(st);   // 番の数も入れる：同じ人の番が続いても（残り1人など）番ごとに数え直す
   if (key !== timerKey) { timerKey = key; turnSince = now; pickSent = false; }
   const el = now - turnSince, waits = [];
   /* 幹事のスマホが2分つながっていない → 引き継げる */
@@ -1493,10 +1548,10 @@ function turnTimer() {
   if (cur && st && st.k === 'party') {
     if (st.cands && !st.topic) {
       if (el >= PICK_AUTO_MS) {
-        if (!pickSent && room.isCoordinator()) { pickSent = true; room.write({ by: PID, type: 'partyPick', idx: 0, timeout: true, for: cur }); }
+        if (!pickSent && room.isCoordinator()) { pickSent = true; room.write({ by: PID, type: 'partyPick', idx: 0, timeout: true, for: cur, forTurn: S.turnNo }); }
       } else waits.push(PICK_AUTO_MS - el);
     }
-    if (el >= PARTY_SKIP_MS) box.append(h('p', { class: 'hint m0' }, '宴会マスの結果が90秒押されていない'), actBtn('宴会マスをとばす（お金の増減なし）', 'wide', { type: 'partyResolve', res: { skip: true }, timeout: true, for: cur }));
+    if (el >= PARTY_SKIP_MS) box.append(h('p', { class: 'hint m0' }, '宴会マスの結果が90秒押されていない'), actBtn('宴会マスをとばす（お金の増減なし）', 'wide', { type: 'partyResolve', res: { skip: true }, timeout: true, for: cur, forTurn: S.turnNo }));
     else waits.push(PARTY_SKIP_MS - el);
   } else if (cur && cur !== PID) {
     const need = isHost || mine.done || neighborOf(cur, -1) === PID ? PROXY_SOME_MS : PROXY_ALL_MS;
@@ -1634,7 +1689,7 @@ function openMenu() {
   }
   list.append(item('みんなの様子', openPeople), item('全体の地図', openMap));
   if (S.phase === 'play') list.append(item('観戦画面にする（盤を大きく）', () => { viewBoard = true; logMark = ''; render(); }),
-    item('観戦用のリンクをコピー（テレビやPCに映す）', () => copyText(roomLink(true))));
+    item('観戦用のリンクをコピー（テレビやPCに映す。部屋の外の人には送らない）', () => copyText(roomLink(true))));
   list.append(item('通信ログ', openLog));
   if (isHost && S.phase === 'play') {
     actives().filter(id => id !== PID).forEach(id => {
@@ -1771,6 +1826,7 @@ function renderBoardParty(cur) {
 
 /* ===== はじめの画面 ===== */
 function home() {
+  document.title = '人生道中すごろく';   // 部屋で出した「●あなたの番」「（観戦）」を残さない
   const ses = loadSession();
   $('#resumeBox').hidden = !ses;
   if (ses) $('#resumeText').textContent = '部屋 ' + ses.code + ' に入ってたよ（ページを閉じた時など）';
@@ -1804,7 +1860,7 @@ function helpSheet() {
 <h3>安全のしくみ</h3>
 <ul>
 <li>名前や操作は、全部スマホの中で暗号化してから送る（AES-GCM 256bit）。鍵は部屋のリンクの「#」より後ろにだけある。</li>
-<li>中継サーバーに見えるのは意味のない文字の並びだけ。サーバーの保存分は12時間で自動で消える。</li>
+<li>中継サーバーに見えるのは意味のない文字の並びだけ。サーバーの保存分は12時間で消える設定（公開サーバーなので保証はできない。中身は鍵がないと読めない）。</li>
 <li>何を送って何を受け取ったかは、鍵のマークの「通信ログ」で見られる。</li>
 </ul>
 <h3>注意</h3>
@@ -1854,11 +1910,21 @@ function bindButtons() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && room) render(); });
   $('#switchBtn').addEventListener('click', async () => {
     if (!room) return;
+    const r = room;
     stuck = false; paintStuck();
     toast('別の中継サーバーに移るよ…');
-    await room.switchBroker();
+    await r.switchBroker();
+    if (room !== r) return;
     saveSession();
+    /* 自分だけ移ったかもしれない：しばらくほかの人が見えなければ、また移れるようにする */
+    setTimeout(() => {
+      if (room !== r || !S || stuck) return;
+      const others = Object.keys(S.players).filter(id => id !== PID && S.players[id].away === 'no' && !S.players[id].done);   // 席にいて、まだ遊んでいる人
+      if (others.length && !others.some(id => r.isOnline(id))) { stuck = true; stuckKind = 'alone'; paintStuck(); }
+    }, ALONE_MS);
   });
+  $('#reloadBtn').addEventListener('click', reloadPage);
+  $('#fatalLeave').addEventListener('click', () => { forgetRoom(); dropViewParam(); home(); });
 }
 
 /* ===== 起動：リンクに部屋の番号がついていたら、そのまま参加画面へ（同じスマホなら同じ席へ） ===== */
@@ -1882,6 +1948,11 @@ function fromLink(first) {
 }
 function boot() {
   bindButtons();
+  if (!R || !J || R.VERSION !== PAGE_VERSION || J.VERSION !== PAGE_VERSION) {   // 新しいファイルと古いファイルが混ざっている・読み込めていない
+    $$('.screen').forEach(x => { x.hidden = true; });   // このまま遊べないように、はじめの画面も出さない
+    fatal('ゲームのファイルの新しいものと古いものが混ざっているみたい。電波のいい所で、ページを再読み込みしてね', 'files');
+    return;
+  }
   window.addEventListener('hashchange', () => fromLink(false));
   fromLink(true);
 }
