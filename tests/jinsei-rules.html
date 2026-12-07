@@ -335,6 +335,198 @@ test('seq は apply では変えない（通信側で増やす）', () => {
   eq(spin(s, 3).seq, s.seq);
 });
 
+/* ===== Task 3：職業・家族・家・勝負・大勝負 ===== */
+const gateOf = (b, id) => b.chapters.find(c => c.id === id).to;
+/* 今の番の人を、条件に合うマスの1つ手前に置いて spin 1 で止まらせる */
+function landOn(s, pred, c, seed) {
+  const b = R.boardOf(s, c || QUIET);
+  P(s).pos = before(b, pred);
+  return R.apply(s, { type: 'spin', by: cur(s), roll: 1, seed: seed || 'land' }, c || QUIET);
+}
+/* purpose の乱数で roll が条件に合うシードを探す */
+function seedFor(purpose, pred) {
+  for (let i = 0; i < 500; i++) if (pred(R.rollFor('s' + i, purpose))) return 's' + i;
+  throw new Error('シードが見つからない');
+}
+const jobOf = id => C.JOBS.find(j => j.id === id);
+const withJob = (s, pid, jobId) => { s.players[pid].job = jobId; s.players[pid].salary = jobOf(jobId).salary; return s; };
+
+test('青春の門: step=job、カードは3枚。修行していなければ basic だけ', () => {
+  for (let i = 0; i < 20; i++) {
+    const s = landOn(mk(2, 2), x => x.t === 'gate' && x.kind === 'job', QUIET, 'g' + i);
+    eq(s.step.k, 'job'); eq(s.step.cards.length, 3);
+    s.step.cards.forEach(id => eq(jobOf(id).tier, 'basic'));
+  }
+});
+test('青春の門: 修行した人には shugyo の職業が1枚以上出る', () => {
+  for (let i = 0; i < 20; i++) {
+    const s0 = mk(2, 2); P(s0).shugyo = true;
+    const s = landOn(s0, x => x.t === 'gate' && x.kind === 'job', QUIET, 'g' + i);
+    ok(s.step.cards.some(id => jobOf(id).tier === 'shugyo'), s.step.cards);
+  }
+});
+test('job: 選んだ職業の給料になる。カードにない職業は選べない', () => {
+  const s = landOn(mk(2, 2), x => x.t === 'gate' && x.kind === 'job');
+  const me = cur(s), pickId = s.step.cards[1];
+  const notIn = C.JOBS.find(j => !s.step.cards.includes(j.id)).id;
+  throws(() => R.apply(s, { type: 'job', by: me, jobId: notIn }, QUIET));
+  const s2 = R.apply(s, { type: 'job', by: me, jobId: pickId }, QUIET);
+  eq(s2.players[me].job, pickId); eq(s2.players[me].salary, jobOf(pickId).salary);
+  eq(cur(s2), s.order[1]);
+});
+test('転職マス: カードを引き直して職業を変えられる（null なら変えない）', () => {
+  let s = withJob(mk(2, 2), cur(mk(2, 2)), 'kaisha');
+  s = landOn(s, x => x.t === 'jobchange');
+  eq(s.step.k, 'job'); eq(s.step.change, true);
+  const me = cur(s);
+  eq(R.apply(s, { type: 'job', by: me, jobId: null }, QUIET).players[me].job, 'kaisha');
+  const other = s.step.cards[0];
+  eq(R.apply(s, { type: 'job', by: me, jobId: other }, QUIET).players[me].job, other);
+});
+test('青春の門では null（選ばない）は許さない', () => {
+  const s = landOn(mk(2, 2), x => x.t === 'gate' && x.kind === 'job');
+  throws(() => R.apply(s, { type: 'job', by: cur(s), jobId: null }, QUIET));
+});
+test('しごとの門: ルーレット4以上で給料+10、3以下は変わらない', () => {
+  const up = seedFor('promote', r => r >= 4), stay = seedFor('promote', r => r <= 3);
+  let s = mk(2, 2); withJob(s, cur(s), 'ryori');
+  const a = landOn(JSON.parse(JSON.stringify(s)), x => x.t === 'gate' && x.kind === 'promote', QUIET, up);
+  const b2 = landOn(JSON.parse(JSON.stringify(s)), x => x.t === 'gate' && x.kind === 'promote', QUIET, stay);
+  eq(a.players[s.order[0]].salary, jobOf('ryori').salary + C.PROMOTE.amt);
+  eq(b2.players[s.order[0]].salary, jobOf('ryori').salary);
+});
+test('しごとの門: 会社員（promoteEasy）はルーレット2以上で上がる', () => {
+  const seed = seedFor('promote', r => r === 2);
+  let s = mk(2, 2); withJob(s, cur(s), 'kaisha');
+  s = landOn(s, x => x.t === 'gate' && x.kind === 'promote', QUIET, seed);
+  eq(s.players[s.order[0]].salary, jobOf('kaisha').salary + C.PROMOTE.amt);
+});
+test('結婚のマス: married=true、ゴールしていない他の全員からご祝儀', () => {
+  const c = oneFx(C, [{ k: 'marry' }, { k: 'fromAll', amt: 10 }]);
+  let s = atNormal(mk(3, 2, c), c);
+  const me = cur(s);
+  s = spin(s, 1, c);
+  eq(s.players[me].married, true); eq(s.players[me].cash, 120);
+});
+test('家族の門: 家を買うと現金が減る。null なら買わない', () => {
+  const s = landOn(mk(2, 2), x => x.t === 'gate' && x.kind === 'house');
+  eq(s.step.k, 'house'); eq(s.step.cards.length, 3);
+  const me = cur(s), hid = s.step.cards[0], price = C.HOUSES.find(h => h.id === hid).price;
+  const s2 = R.apply(s, { type: 'house', by: me, houseId: hid }, QUIET);
+  eq(s2.players[me].house, { id: hid, price });
+  eq(s2.players[me].cash - s2.players[me].debt, 100 - price);
+  const s3 = R.apply(s, { type: 'house', by: me, houseId: null }, QUIET);
+  eq(s3.players[me].house, null); eq(s3.players[me].cash, 100);
+});
+test('投資: 払って番号を登録し、誰かのルーレットでその数が出たら配当。ゴール後は配当なし', () => {
+  let s = landOn(mk(2, 3), x => x.t === 'invest');
+  const [a, bb] = s.order;
+  eq(s.step.k, 'invest');
+  s = R.apply(s, { type: 'invest', by: a, num: 3 }, QUIET);
+  eq(s.invest['3'], [a]);
+  const cashA = s.players[a].cash;
+  eq(cashA, 100 - C.SHOBU.investCost + (s.players[a].debt));
+  s = R.apply(s, { type: 'spin', by: bb, roll: 3, seed: 'x' }, QUIET);
+  eq(s.players[a].cash, cashA + C.SHOBU.dividend);
+  s.players[a].done = true;
+  if (s.step.k === 'lane') s = R.apply(s, { type: 'lane', by: bb, lane: 'b', seed: 'l' }, QUIET);
+  s.turn = s.order.indexOf(bb); s.step = { k: 'spin' };
+  const after = s.players[a].cash;
+  s = R.apply(s, { type: 'spin', by: bb, roll: 3, seed: 'y' }, QUIET);
+  eq(s.players[a].cash, after);
+});
+test('投資: しない（null）なら払わない', () => {
+  let s = landOn(mk(2, 3), x => x.t === 'invest');
+  const me = cur(s);
+  s = R.apply(s, { type: 'invest', by: me, num: null }, QUIET);
+  eq(s.players[me].cash, 100); eq(s.invest, {});
+});
+test('独立: ルーレット7以上で +500、外れたら −300', () => {
+  const s = landOn(mk(2, 3), x => x.t === 'venture');
+  const me = cur(s);
+  eq(s.step.k, 'venture');
+  eq(R.apply(s, { type: 'venture', by: me, go: true, roll: 7 }, QUIET).players[me].cash, 100 + C.SHOBU.ventureWin);
+  const lose = R.apply(s, { type: 'venture', by: me, go: true, roll: 6 }, QUIET).players[me];
+  eq(lose.cash - lose.debt, 100 - C.SHOBU.ventureLoss);
+  eq(R.apply(s, { type: 'venture', by: me, go: false, roll: 1 }, QUIET).players[me].cash, 100);
+});
+test('勝負の門（決算）: ルーレット×10 をもらう', () => {
+  const seed = seedFor('settle', r => r === 4);
+  const s = landOn(mk(2, 3), x => x.t === 'gate' && x.kind === 'settle', QUIET, seed);
+  eq(s.players[s.order[0]].cash, 100 + 4 * C.SETTLE.mul);
+});
+test('勝負の門（決算）: 投資していれば配当1回分も足す', () => {
+  const seed = seedFor('settle', r => r === 4);
+  const s0 = mk(2, 3); s0.invest['7'] = [cur(s0)];
+  const s = landOn(s0, x => x.t === 'gate' && x.kind === 'settle', QUIET, seed);
+  eq(s.players[s.order[0]].cash, 100 + 4 * C.SETTLE.mul + C.SHOBU.dividend);
+});
+test('最後の大勝負: 所持金がなければ選ばずに次の人へ', () => {
+  const s0 = mk(2, 5); P(s0).cash = 0;
+  const s = landOn(s0, x => x.t === 'gate' && x.kind === 'bigbet');
+  eq(s.step, { k: 'spin' }); eq(cur(s), s.order[1]);
+});
+test('最後の大勝負: 賭けは所持金の半分まで10単位。当たれば+amt、外れたら−amt', () => {
+  const s = landOn(mk(2, 5), x => x.t === 'gate' && x.kind === 'bigbet');
+  const me = cur(s);
+  eq(s.step.k, 'bigbet');
+  throws(() => R.apply(s, { type: 'bigbet', by: me, amt: 60, guess: 'hi', roll: 8 }, QUIET), '半分を超える');
+  throws(() => R.apply(s, { type: 'bigbet', by: me, amt: 15, guess: 'hi', roll: 8 }, QUIET), '10単位でない');
+  eq(R.apply(s, { type: 'bigbet', by: me, amt: 50, guess: 'hi', roll: 8 }, QUIET).players[me].cash, 150);
+  eq(R.apply(s, { type: 'bigbet', by: me, amt: 50, guess: 'lo', roll: 8 }, QUIET).players[me].cash, 50);
+  eq(R.apply(s, { type: 'bigbet', by: me, amt: 0, guess: 'lo', roll: 8 }, QUIET).players[me].cash, 100);
+});
+test('特技 tagFree: 医者は病気（sick）のマスで払わない', () => {
+  const c = oneFx(C, [{ k: 'pay', amt: 40 }]);
+  Object.values(c.CHAPTERS).forEach(ch => ch.squares.forEach(q => { q.tags = ['sick']; }));
+  let s = atNormal(mk(2, 2, c), c); withJob(s, cur(s), 'isha');
+  s = spin(s, 1, c);
+  eq(s.players[s.order[0]].cash, 100);
+});
+test('特技 tagDouble: 社長はハラスメント（harass）のマスで2倍払う', () => {
+  const c = oneFx(C, [{ k: 'pay', amt: 40 }]);
+  Object.values(c.CHAPTERS).forEach(ch => ch.squares.forEach(q => { q.tags = ['harass']; }));
+  let s = atNormal(mk(2, 2, c), c); withJob(s, cur(s), 'shacho');
+  s = spin(s, 1, c);
+  eq(s.players[s.order[0]].cash, 20);
+  eq(s.stats[s.order[0]].harass, 1);
+});
+test('特技 tagBonus: 料理人は食べ物（food）のマスでボーナス', () => {
+  const c = oneFx(C, []);
+  Object.values(c.CHAPTERS).forEach(ch => ch.squares.forEach(q => { q.tags = ['food']; }));
+  let s = atNormal(mk(2, 2, c), c); withJob(s, cur(s), 'ryori');
+  s = spin(s, 1, c);
+  eq(s.players[s.order[0]].cash, 100 + jobOf('ryori').skill.amt);
+});
+test('特技 salaryRoll: 配信者の給料日は 給料×(ルーレット/5)', () => {
+  const seed = seedFor('payday', r => r === 8);
+  let s = mk(2, 2); withJob(s, cur(s), 'haishin');
+  const b = R.boardOf(s, QUIET);
+  const i = before(b, x => x.t === 'payday', b.chapters[1].from);
+  P(s).pos = i;
+  s = R.apply(s, { type: 'spin', by: cur(s), roll: 1, seed }, QUIET);
+  eq(s.players[s.order[0]].cash, 100 + Math.round(jobOf('haishin').salary * 8 / 5));
+});
+test('特技 laneBonus: 農家は家族の章で田舎を選ぶとボーナス', () => {
+  let s = mk(2, 2); withJob(s, cur(s), 'noka');
+  const b = R.boardOf(s, QUIET);
+  const br = b.cells.findIndex(x => x.t === 'branch' && x.ch === 'kazoku');
+  const me = cur(s);
+  P(s).pos = br - 1;
+  s = spin(s, 1);
+  s = R.apply(s, { type: 'lane', by: me, lane: 'b', seed: 'l' }, QUIET);
+  eq(s.players[me].cash, 100 + jobOf('noka').skill.amt);
+});
+test('1時間モードには家・結婚・投資のマスが出ない', () => {
+  const b = R.buildBoard('one', 1, 6, C);
+  ok(!b.cells.some(x => (x.t === 'gate' && x.kind === 'house') || x.t === 'invest' || x.t === 'venture'));
+  ok(!b.cells.some(x => x.t === 'normal' && (C.CHAPTERS[x.ch].squares.find(q => q.id === x.ref).fx || []).some(e => e.k === 'marry')));
+});
+test('職業は basic 8・shugyo 4', () => {
+  eq(C.JOBS.filter(j => j.tier === 'basic').length, 8);
+  eq(C.JOBS.filter(j => j.tier === 'shugyo').length, 4);
+});
+
 MiniTest.run();
 </script>
 </body>

@@ -185,16 +185,25 @@
   const current = s => (s.phase === 'play' ? s.order[s.turn] : null);
   const isRoll = r => typeof r === 'number' && Number.isInteger(r) && r >= ROLL_MIN && r <= ROLL_MAX;
   const rollOf = rand => ROLL_MIN + Math.floor(rand() * (ROLL_MAX - ROLL_MIN + 1));
+  /* 門などで自動で回すルーレット。操作のシードと目的から決まるので、どのスマホでも同じ目になる */
+  const rollFor = (seed, purpose) => rollOf(rng(String(seed) + '/' + purpose));
 
   /* ===== 誰が何をしてよいか ===== */
   const isActor = (s, a) => a.by === current(s) || a.proxy === true;
+  const inStep = (s, a, k) => s.phase === 'play' && s.step.k === k && isActor(s, a);
   function canAct(s, a) {
     if (!a || typeof a.type !== 'string' || typeof a.by !== 'string') return false;
     switch (a.type) {
       case 'join': return s.phase === 'lobby' && a.by === a.id && typeof a.id === 'string';
       case 'start': return s.phase === 'lobby' && a.by === s.room.hostId && Object.keys(s.players).length >= 2;
       case 'spin': return s.phase === 'play' && s.step.k === 'spin' && isActor(s, a) && isRoll(a.roll);
-      case 'lane': return s.phase === 'play' && s.step.k === 'lane' && isActor(s, a) && (a.lane === 'a' || a.lane === 'b');
+      case 'lane': return inStep(s, a, 'lane') && (a.lane === 'a' || a.lane === 'b');
+      case 'job': return inStep(s, a, 'job') && (a.jobId === null ? s.step.change === true : s.step.cards.includes(a.jobId));
+      case 'house': return inStep(s, a, 'house') && (a.houseId === null || s.step.cards.includes(a.houseId));
+      case 'invest': return inStep(s, a, 'invest') && (a.num === null || isRoll(a.num));
+      case 'venture': return inStep(s, a, 'venture') && typeof a.go === 'boolean' && (!a.go || isRoll(a.roll));
+      case 'bigbet': return inStep(s, a, 'bigbet') && Number.isInteger(a.amt) && a.amt >= 0 && a.amt <= s.step.max &&
+        a.amt % s.step.unit === 0 && (a.amt === 0 || ((a.guess === 'hi' || a.guess === 'lo') && isRoll(a.roll)));
       default: return false;
     }
   }
@@ -220,32 +229,72 @@
   }
   const others = (s, p) => s.order.map(id => s.players[id]).filter(q => q.id !== p.id && !q.done);
 
-  function payday(s, x, p) {
-    const net = p.salary - p.upkeep;
-    if (net >= 0) gain(s, x, p, net); else pay(s, x, p, -net);
-    log(s, x, p.id, p.name + ' の給料日 ' + (net >= 0 ? '+' : '') + net + '万円', net);
+  /* ===== 職業と特技 ===== */
+  const jobById = (C, id) => C.JOBS.find(j => j.id === id);
+  const skillOf = (C, p) => { const j = p.job && jobById(C, p.job); return j ? j.skill : null; };
+  /* 特技：止まったマスのタグ（ctx.tags）・宴会の種類（ctx.party, ctx.ok）・選んだ道（ctx.lane, ctx.ch）から、
+     払う額の倍率とボーナスを決める。給料日（salaryRoll）と昇進（promoteEasy）はそれぞれの所で見る */
+  function applySkill(C, p, ctx) {
+    const r = { payMul: 1, bonus: 0 };
+    const sk = skillOf(C, p), tags = ctx.tags || [];
+    if (!sk) return r;
+    const tagged = tags.includes(sk.tag);
+    switch (sk.kind) {
+      case 'tagBonus': if (tagged) r.bonus = sk.amt; break;
+      case 'tagFree': if (tagged) r.payMul = 0; break;
+      case 'tagHalf': if (tagged) r.payMul = 0.5; break;
+      case 'tagDouble': if (tagged) r.payMul = 2; break;
+      case 'kanpaiBonus': if (ctx.party === 'kanpai') r.bonus = sk.amt; break;
+      case 'questionBonus': if (ctx.party === 'question' && ctx.ok) r.bonus = sk.amt; break;
+      case 'partyBonus': if (ctx.party && ctx.ok) r.bonus = sk.amt; break;
+      case 'laneBonus': if (ctx.lane === sk.lane && ctx.ch === sk.ch) r.bonus = sk.amt; break;
+    }
+    return r;
+  }
+  function skillLog(s, x, p) {
+    const j = jobById(x.C, p.job);
+    log(s, x, p.id, p.name + ' の特技（' + j.name + '）：' + j.skillText);
   }
 
+  function payday(s, x, p) {
+    const sk = skillOf(x.C, p);
+    let base = p.salary, note = '';
+    if (sk && sk.kind === 'salaryRoll') {
+      const r = rollFor(x.seed, 'payday');
+      base = Math.round(p.salary * r / 5);
+      note = '（ルーレット ' + r + '）';
+    }
+    const net = base - p.upkeep;
+    if (net >= 0) gain(s, x, p, net); else pay(s, x, p, -net);
+    log(s, x, p.id, p.name + ' の給料日' + note + ' ' + (net >= 0 ? '+' : '') + net + '万円', net);
+  }
+
+  const PAY_FX = ['pay', 'payRoll', 'payPct'];   // 特技の倍率がかかる支払い
   function applyFx(s, x, p, fx, tags) {
+    const sk = applySkill(x.C, p, { tags: tags || [] });
+    const owe = amt => Math.round(amt * sk.payMul);
     fx.forEach(e => {
       switch (e.k) {
         case 'gain': gain(s, x, p, e.amt); break;
-        case 'pay': pay(s, x, p, e.amt); break;
+        case 'pay': pay(s, x, p, owe(e.amt)); break;
         case 'gainRoll': gain(s, x, p, e.mul * rollOf(x.rand)); break;
-        case 'payRoll': pay(s, x, p, e.mul * rollOf(x.rand)); break;
+        case 'payRoll': pay(s, x, p, owe(e.mul * rollOf(x.rand))); break;
         case 'skip': p.skip += e.n; break;
         case 'move': moveBy(s, x, p, e.n); break;
         case 'fromAll': others(s, p).forEach(q => { pay(s, x, q, e.amt); gain(s, x, p, e.amt); }); break;
         case 'toAll': others(s, p).forEach(q => { pay(s, x, p, e.amt); gain(s, x, q, e.amt); }); break;
         case 'salary': p.salary = Math.max(0, p.salary + e.amt); break;
         case 'upkeep': p.upkeep += e.amt; break;
-        case 'payPct': pay(s, x, p, Math.round(p.cash * e.pct / 100)); break;
+        case 'payPct': pay(s, x, p, owe(Math.round(p.cash * e.pct / 100))); break;
         case 'marry': p.married = true; break;
         case 'kid': p.kids++; break;
         case 'pet': p.pets++; break;
         default: throw new RuleError('fx ' + e.k);
       }
     });
+    const pays = fx.some(e => PAY_FX.includes(e.k));
+    if ((sk.payMul !== 1 && pays) || sk.bonus) skillLog(s, x, p);
+    if (sk.bonus) gain(s, x, p, sk.bonus);
     if ((tags || []).includes('harass')) stat(s, p.id).harass++;
   }
 
@@ -305,11 +354,74 @@
       const def = squareDef(x.C, cell.ref);
       log(s, x, p.id, def.text);
       applyFx(s, x, p, def.fx, def.tags);
+    } else if (cell.t === 'gate') {
+      log(s, x, p.id, x.C.CHAPTERS[cell.ch].gate.text);
+      GATES[cell.kind](s, x, p);
+    } else if (cell.t === 'jobchange') {
+      log(s, x, p.id, p.name + ' は転職マスに止まった');
+      s.step = { k: 'job', cards: drawJobs(x, p, p.job), change: true };
+    } else if (cell.t === 'invest') {
+      log(s, x, p.id, p.name + ' は投資マスに止まった');
+      s.step = { k: 'invest' };
+    } else if (cell.t === 'venture') {
+      log(s, x, p.id, p.name + ' は独立マスに止まった');
+      s.step = { k: 'venture' };
     } else if (cell.t === 'goal' && !p.done) {
       p.done = true;
       s.goals.push(p.id);
       log(s, x, p.id, p.name + ' がゴール！（' + s.goals.length + '番目）');
     }
+  }
+
+  /* 職業のカード3枚。修行した人には修行の職業が必ず1枚入る。exclude は今の職業（転職の時） */
+  function drawJobs(x, p, exclude) {
+    const pool = x.C.JOBS.filter(j => j.id !== exclude);
+    const basic = pool.filter(j => j.tier === 'basic');
+    if (!p.shugyo) return shuffle(basic, x.rand).slice(0, 3).map(j => j.id);
+    const first = shuffle(pool.filter(j => j.tier === 'shugyo'), x.rand)[0];
+    const rest = shuffle(pool.filter(j => j !== first), x.rand).slice(0, 2);
+    return shuffle([first].concat(rest), x.rand).map(j => j.id);
+  }
+  /* 大勝負で賭けられる上限：（現金−借金）の半分を step 単位で切り捨て */
+  function maxBet(C, p) {
+    const unit = C.DAINI.step;
+    return Math.floor(Math.max(0, p.cash - p.debt) * C.DAINI.maxRatio / unit) * unit;
+  }
+
+  /* 門（必ず止まる）。選ぶものがある門は step を立てて入力を待つ */
+  const GATES = {
+    job(s, x, p) { s.step = { k: 'job', cards: drawJobs(x, p, null) }; },
+    promote(s, x, p) {
+      const r = rollFor(x.seed, 'promote'), sk = skillOf(x.C, p), P = x.C.PROMOTE;
+      const line = sk && sk.kind === 'promoteEasy' ? P.easyLine : P.line;
+      if (r >= line) {
+        p.salary += P.amt;
+        log(s, x, p.id, p.name + ' は昇進！（ルーレット ' + r + '）給料 +' + P.amt + '万円');
+      } else log(s, x, p.id, p.name + ' は昇進ならず（ルーレット ' + r + '）');
+    },
+    house(s, x, p) { s.step = { k: 'house', cards: shuffle(x.C.HOUSES, x.rand).slice(0, 3).map(h => h.id) }; },
+    settle(s, x, p) {
+      const r = rollFor(x.seed, 'settle');
+      const nums = Object.keys(s.invest).filter(k => s.invest[k].includes(p.id)).length;
+      const amt = r * x.C.SETTLE.mul + nums * x.C.SHOBU.dividend;
+      gain(s, x, p, amt);
+      log(s, x, p.id, p.name + ' の決算（ルーレット ' + r + '）+' + amt + '万円', amt);
+    },
+    bigbet(s, x, p) {
+      const max = maxBet(x.C, p);
+      if (max <= 0) { log(s, x, p.id, p.name + ' は賭けるお金がない'); return; }
+      s.step = { k: 'bigbet', max, unit: x.C.DAINI.step };
+    }
+  };
+  /* 投資の配当：ルーレットで出た数に登録している、まだゴールしていない人がもらう */
+  function dividends(s, x, roll) {
+    const d = x.C.SHOBU.dividend;
+    (s.invest[String(roll)] || []).forEach(id => {
+      const q = s.players[id];
+      if (!q || q.done) return;
+      gain(s, x, q, d);
+      log(s, x, q.id, q.name + ' に投資の配当 +' + d + '万円', d);
+    });
   }
 
   /* ===== 番の終わり ===== */
@@ -346,6 +458,7 @@
     spin(s, a, x) {
       const p = s.players[current(s)];
       log(s, x, p.id, p.name + ' のルーレット：' + a.roll);
+      dividends(s, x, a.roll);
       moveForward(s, boardX(s, x), p, a.roll);
       endTurn(s, x);
     },
@@ -358,19 +471,79 @@
       log(s, x, p.id, p.name + ' は「' + def.label + '」へ');
       if (def.cost) pay(s, x, p, def.cost);
       if (def.mark === 'shugyo') p.shugyo = true;
+      const sk = applySkill(x.C, p, { lane: a.lane, ch: cell.ch });
+      if (sk.bonus) { skillLog(s, x, p); gain(s, x, p, sk.bonus); }
       if (left > 0) moveForward(s, bx, p, left);
       endTurn(s, x);
+    },
+    job(s, a, x) {
+      const p = s.players[current(s)];
+      if (a.jobId === null) log(s, x, p.id, p.name + ' は今の仕事を続ける');
+      else {
+        const j = jobById(x.C, a.jobId);
+        p.job = j.id; p.salary = j.salary;
+        log(s, x, p.id, p.name + ' は「' + j.name + '」になった（給料 ' + j.salary + '万円）');
+      }
+      resume(s, x);
+    },
+    house(s, a, x) {
+      const p = s.players[current(s)];
+      if (a.houseId === null) log(s, x, p.id, p.name + ' は家を買わない');
+      else {
+        const h = x.C.HOUSES.find(v => v.id === a.houseId);
+        log(s, x, p.id, p.name + ' は「' + h.name + '」を買った（' + h.price + '万円）', -h.price);
+        pay(s, x, p, h.price);
+        p.house = { id: h.id, price: h.price };
+      }
+      resume(s, x);
+    },
+    invest(s, a, x) {
+      const p = s.players[current(s)];
+      if (a.num === null) log(s, x, p.id, p.name + ' は投資しない');
+      else {
+        const k = String(a.num), cost = x.C.SHOBU.investCost;
+        log(s, x, p.id, p.name + ' は「' + a.num + '」に投資した（' + cost + '万円）', -cost);
+        pay(s, x, p, cost);
+        s.invest[k] = (s.invest[k] || []).filter(id => id !== p.id).concat(p.id);
+      }
+      resume(s, x);
+    },
+    venture(s, a, x) {
+      const p = s.players[current(s)], S = x.C.SHOBU;
+      if (!a.go) log(s, x, p.id, p.name + ' は独立しない');
+      else if (a.roll >= S.ventureLine) {
+        log(s, x, p.id, p.name + ' の独立は大成功！（ルーレット ' + a.roll + '）+' + S.ventureWin + '万円', S.ventureWin);
+        gain(s, x, p, S.ventureWin);
+      } else {
+        log(s, x, p.id, p.name + ' の独立は失敗（ルーレット ' + a.roll + '）−' + S.ventureLoss + '万円', -S.ventureLoss);
+        pay(s, x, p, S.ventureLoss);
+      }
+      resume(s, x);
+    },
+    bigbet(s, a, x) {
+      const p = s.players[current(s)];
+      if (a.amt === 0) log(s, x, p.id, p.name + ' は大勝負をしない');
+      else {
+        const hi = a.roll >= x.C.DAINI.hiFrom, win = (a.guess === 'hi') === hi;
+        const what = (a.guess === 'hi' ? '大' : '小') + 'に ' + a.amt + '万円、ルーレット ' + a.roll;
+        log(s, x, p.id, p.name + ' の大勝負（' + what + '）' + (win ? '当たり！' : 'はずれ'), win ? a.amt : -a.amt);
+        if (win) gain(s, x, p, a.amt); else pay(s, x, p, a.amt);
+      }
+      resume(s, x);
     }
   };
+  /* 選び終わったら、番を次の人へ */
+  function resume(s, x) { s.step = { k: 'spin' }; endTurn(s, x); }
   const boardX = (s, x) => (x.board = x.board || boardOf(s, x.C), x);
 
   function apply(state, action, C) {
     if (!canAct(state, action)) throw new RuleError('canAct ' + (action && action.type));
     const s = JSON.parse(JSON.stringify(state));
-    const x = { C, at: action.at || 0, rand: rng(action.seed || action.type), board: null };
+    const seed = action.seed || action.type;
+    const x = { C, at: action.at || 0, seed, rand: rng(seed), board: null };
     handlers[action.type](s, action, x);
     return s;
   }
 
-  root.JinseiRules = { RuleError, rng, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current };
+  root.JinseiRules = { RuleError, rng, rollFor, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current };
 })(typeof window !== 'undefined' ? window : globalThis);

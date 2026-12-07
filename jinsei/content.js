@@ -84,5 +84,40 @@
     }
   };
 
+  /* 職業。tier: basic = 誰でも、shugyo = 修行の道を通った人だけ。
+     特技（skill）はマスのタグ（tags）か宴会の種類で判定する */
+  C.JOBS = [
+    { id: 'kaisha', name: '会社員', salary: 30, tier: 'basic', skill: { kind: 'promoteEasy' }, skillText: '昇進しやすい（しごとの門でルーレット2以上なら昇進）' },
+    { id: 'ryori', name: '料理人', salary: 25, tier: 'basic', skill: { kind: 'tagBonus', tag: 'food', amt: 10 }, skillText: '「食べ物」のマスで＋10万円' },
+    { id: 'sensei', name: '先生', salary: 25, tier: 'basic', skill: { kind: 'questionBonus', amt: 5 }, skillText: '質問マスで答えると＋5万円' },
+    { id: 'ryoshi', name: '漁師', salary: 25, tier: 'basic', skill: { kind: 'tagBonus', tag: 'sea', amt: 15 }, skillText: '「海」のマスで＋15万円' },
+    { id: 'noka', name: '農家', salary: 20, tier: 'basic', skill: { kind: 'laneBonus', lane: 'b', ch: 'kazoku', amt: 30 }, skillText: '家族の章で「田舎」を選ぶと＋30万円' },
+    { id: 'haishin', name: '配信者', salary: 30, tier: 'basic', skill: { kind: 'salaryRoll' }, skillText: '給料日の額がルーレットで変わる（給料×ルーレット÷5）' },
+    { id: 'geinin', name: '芸人', salary: 20, tier: 'basic', skill: { kind: 'kanpaiBonus', amt: 10 }, skillText: '乾杯マスで＋10万円' },
+    { id: 'wakadanna', name: '旅館の若旦那/若女将', salary: 25, tier: 'basic', skill: { kind: 'partyBonus', amt: 5 }, skillText: '宴会マスのお題をこなすと＋5万円' },
+    { id: 'isha', name: '医者', salary: 50, tier: 'shugyo', skill: { kind: 'tagFree', tag: 'sick' }, skillText: '「病気・ケガ」のマスで払わない' },
+    { id: 'engineer', name: 'エンジニア', salary: 45, tier: 'shugyo', skill: { kind: 'tagFree', tag: 'remote' }, skillText: '「リモート」のマスで払わない' },
+    { id: 'bengoshi', name: '弁護士', salary: 50, tier: 'shugyo', skill: { kind: 'tagHalf', tag: 'trouble' }, skillText: '「トラブル」のマスで払う額が半分' },
+    { id: 'shacho', name: '社長', salary: 60, tier: 'shugyo', skill: { kind: 'tagDouble', tag: 'harass' }, skillText: '給料はいちばん高いけど「ハラスメント」のマスで2倍払う' }
+  ];
+  /* 家族の門で買える家（3軒が出る）。清算でルーレットの倍率をかけて売る */
+  C.HOUSES = [
+    { id: 'boro', name: '壁がうすいアパート（隣のくしゃみで起きる）', price: 40 },
+    { id: 'trailer', name: 'トレーラーハウス（気分で引っ越せる）', price: 60 },
+    { id: 'danchi', name: '団地の角部屋（夕日がきれい）', price: 80 },
+    { id: 'kominka', name: '古民家（虫も家族になる）', price: 120 },
+    { id: 'ikkodate', name: '庭つき一戸建て（草むしりが一生続く）', price: 150 },
+    { id: 'tower', name: 'タワマンの2階（エレベーターを待つ方が長い）', price: 220 },
+    { id: 'yokan', name: '築100年の洋館（たまに知らない足音がする）', price: 300 }
+  ];
+  /* 清算の時の家の売値の倍率（ルーレット 1〜10） */
+  C.HOUSE_SALE = [0.5, 0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4, 1.7, 2.0];
+  C.PROMOTE = { line: 4, easyLine: 2, amt: 10 };
+  C.SHOBU = { investCost: 100, dividend: 30, ventureLine: 7, ventureWin: 500, ventureLoss: 300 };
+  /* 勝負の門（決算）：ルーレット×mul 万円 ＋ 投資していれば配当1回分 */
+  C.SETTLE = { mul: 10 };
+  /* 最後の大勝負：賭けは（現金−借金）の maxRatio まで、step 単位。6以上が「大」 */
+  C.DAINI = { maxRatio: 0.5, step: 10, hiFrom: 6 };
+
   root.JinseiContent = C;
 })(typeof window !== 'undefined' ? window : globalThis);
