@@ -157,6 +157,21 @@ test('受信: seq が1だけ大きく last が canAct=false なら無視', async
   eq([h.state.seq, h.state.room.mode], [1, 5], '決まりに合う操作なら使う');
 });
 
+test('分かれた進行: 親のちがう（別の枝の）seq+1 が届いたら、決まりの確かめをせずに使う（全員そろう）', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  await w.settle();
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 3 }));
+  await w.settle();
+  eq([h.state.seq, h.state.writer], [1, 'P1'], '前提：手元は P1 が書いた seq 1');
+  const fork = withSeq(joined(lobby('P1'), ['P2']), 2, 'P0', { base: 'P0', last: { type: 'start', by: 'P2' } });
+  fork.room.mode = 5;   // P0 が書いた別の seq 1 から続いた seq 2。その last は手元の状態には当てはまらない
+  await w.inject(fork);
+  eq([h.state.seq, h.state.writer, h.state.room.mode], [2, 'P0', 5], '別の枝の新しい方を使う');
+  ok(await h.write({ type: 'setup', by: 'P1', mode: 1 }));
+  eq(h.state.base, 'P0', '書いた状態には親（base）を入れる');
+});
+
 test('衝突: 同じ seq なら writer の小さい方が勝ち、全員がそれにそろう', async () => {
   const { w, rs, roomOf } = await threePlayers();
   const pa = roomOf('P1').write({ type: 'setup', by: 'P1', mode: 3 });

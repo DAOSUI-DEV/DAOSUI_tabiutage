@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   const cases = [];
+  const BEAT_MS = 100;   // テスト中に置いておく合図の間隔（下の run を参照）
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const show = v => { try { return JSON.stringify(v); } catch (e) { return String(v); } };
 
@@ -25,10 +26,15 @@
       out.id = 'out';
       const lines = [];
       let failed = 0;
-      for (const c of cases) {
-        try { await c.fn(); lines.push('ok   ' + c.name); }
-        catch (e) { failed++; lines.push('FAIL ' + c.name + ' — ' + (e && e.isAssert ? e.message : (e && e.stack || e))); }
-      }
+      /* ヘッドレスの仮想時間は、暗号・圧縮の待ち（ほかのスレッドの仕事）の間、次のタイマーまで一気に進む。
+         タイマーが1つもないと打ち切りの時刻まで飛んで「running」のまま終わるので、走っている間は短い合図を置いておく */
+      const beat = setInterval(() => {}, BEAT_MS);
+      try {
+        for (const c of cases) {
+          try { await c.fn(); lines.push('ok   ' + c.name); }
+          catch (e) { failed++; lines.push('FAIL ' + c.name + ' — ' + (e && e.isAssert ? e.message : (e && e.stack || e))); }
+        }
+      } finally { clearInterval(beat); }
       out.textContent = lines.join('\n');
       document.title = (failed ? 'FAIL ' + failed : 'PASS ' + cases.length) + '/' + cases.length;
     }

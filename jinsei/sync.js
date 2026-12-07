@@ -380,6 +380,7 @@
       try { next = R.apply(state, a, C); }
       catch (e) { if (!(e instanceof R.RuleError)) warn(e); return Promise.resolve(false); }
       next.seq = state.seq + 1; next.writer = pid; next.last = a; next.at = a.at;
+      next.base = state.writer;   // 親（どの状態に当てはめたか）。別の枝から来た seq+1 を見分ける
       adopt(next);
       const p = publishState();
       scheduleAuto();
@@ -501,7 +502,9 @@
         if (state.writer === pid) publishState(); else scheduleReplace();
         return;
       }
-      if (m.seq === state.seq + 1 && !(m.last && R.canAct(state, m.last))) return ng('state', 'rule', wire);
+      /* 手元の状態の続き（親が同じ）なら、操作が決まりに合うか確かめる。別の枝の続きなら確かめようがないので、新しい方として使う */
+      const child = m.seq === state.seq + 1 && (m.base === undefined || m.base === state.writer);
+      if (child && !(m.last && R.canAct(state, m.last))) return ng('state', 'rule', wire);
       /* 自分の書き込みが負けた。自動の番を代わりに書いただけなら、本人は何も押していないので知らせない */
       const lost = m.seq === state.seq && state.writer === pid && !(state.last && state.last.auto === true);
       fresh = true; cancel('replace');
