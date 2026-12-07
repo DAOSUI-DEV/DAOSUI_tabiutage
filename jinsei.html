@@ -238,6 +238,78 @@ button{cursor:pointer;touch-action:manipulation}
 .stuck{display:flex;flex-direction:column;gap:8px}
 .textlog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .textlog li{padding:6px 10px;border-radius:10px;background:var(--surface-2);word-break:break-all}
+
+/* ゲーム中 */
+.ghead{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.gch{font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.3}
+.grest{font-weight:700;color:var(--muted)}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%;padding:8px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:inherit;text-align:left}
+.cell{min-height:58px;border-radius:8px;background:var(--surface-2);padding:3px 4px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.cell .cl{font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap;min-height:1.3em}
+.cell.t-party{background:var(--gold-soft)}
+.cell.t-gate,.cell.t-goal,.cell.t-start{background:var(--ai);color:var(--on-ai)}
+.cell.here{outline:3px solid var(--gold);outline-offset:-3px}
+.toks{display:flex;flex-wrap:wrap;gap:2px}
+.tok{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1.5px solid #fff;color:#fff;font-size:11px;font-weight:700;line-height:1}
+.tok.me{box-shadow:0 0 0 2px var(--gold)}
+.gnow{font-size:17px;font-weight:700;line-height:1.5;word-break:break-all;min-height:1.5em}
+.gnow span{display:block}
+.gnow span+span{margin-top:4px}
+.mystat{display:flex;flex-wrap:wrap;gap:4px 14px;padding:12px 14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.mystat .who{width:100%;font-size:12px;font-weight:700;color:var(--muted)}
+.mystat b{font-size:17px}
+.turnbar{padding:12px 14px;border-radius:var(--r);background:var(--surface-2);font-weight:700;font-size:17px;word-break:break-all}
+.turnbar small{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.turnbar.mine{background:var(--gold);color:var(--on-gold);font-family:var(--f-display);font-weight:400;font-size:24px;text-align:center}
+.turnbar.mine small{color:var(--on-gold);font-family:var(--f-body)}
+.turnbar.flash{animation:pulse .5s ease-in-out 3}
+@keyframes pulse{50%{transform:scale(1.04)}}
+.btn.glow{box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 45%,transparent);animation:pulse .7s ease-in-out 3}
+.party{background:var(--gold-soft);border:2px solid var(--gold);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.party .topic{margin:0;font-size:24px;font-weight:700;line-height:1.45;word-break:break-all}
+.party .paynote{margin:0;font-size:14px;font-weight:700}
+.cards{display:flex;flex-direction:column;gap:8px}
+.card-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:12px 16px;min-height:64px}
+.card-btn small{font-weight:500;font-size:13px}
+.numgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.numgrid .btn{min-width:0;padding:6px;flex-direction:column;gap:0}
+.numgrid .btn small{font-size:10px;font-weight:500}
+.betrow{display:flex;align-items:center;gap:12px}
+.betrow input{flex:1;min-width:0;min-height:48px;accent-color:var(--gold)}
+.betrow output{min-width:6em;text-align:right;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.pickseg button{flex:1 1 40%}
+.gnav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gnav .btn{min-width:0;padding:8px 6px;font-size:14px}
+.lockpill.dark{border-color:var(--line);background:var(--surface);margin-left:6px}
+.menu-list{display:flex;flex-direction:column;gap:8px}
+.chip{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:6px;background:var(--surface);font-size:11px;font-weight:700;vertical-align:1px}
+.people2{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rules .people2,.rules .textlog{padding-left:0}
+.people2 li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:start;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+.people2 .tok{width:30px;height:30px;font-size:15px;grid-row:span 2}
+.people2 .nm{font-weight:700;word-break:break-all}
+.people2 .dt{font-size:13px;color:var(--muted);word-break:break-all}
+.mapch{display:flex;flex-direction:column;gap:4px}
+.mapch h3{margin:0;font-size:15px}
+.mrow{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.mrow .lab{font-size:12px;font-weight:700;color:var(--muted);margin-right:4px}
+.mc{position:relative;width:30px;height:30px;border-radius:6px;background:var(--surface-2);display:flex;flex-wrap:wrap;align-content:flex-start;gap:1px;padding:1px}
+.mc .ty{position:absolute;right:2px;bottom:1px;font-size:10px;font-weight:700;line-height:1}
+.mc.t-party{background:var(--gold-soft)}
+.mc.t-gate,.mc.t-goal,.mc.t-start{background:var(--ai);color:var(--on-ai)}
+.mc.here{outline:2px solid var(--gold)}
+.mc .tok{width:13px;height:13px;font-size:8px;border-width:1px}
+.wheel{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--scrim);pointer-events:none}
+.wheel .wname{margin:0;color:#fff;font-weight:700;font-size:18px;text-align:center;padding:0 16px;word-break:break-all}
+.wheel .disc-wrap{position:relative;width:min(70vw,280px);aspect-ratio:1}
+.wheel .disc{display:block;width:100%;height:100%;transition:transform 2s cubic-bezier(.15,.85,.25,1)}
+.wheel .ptr{position:absolute;left:50%;top:-8px;z-index:1;transform:translateX(-50%);border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid #fff}
+.wheel .wnum{margin:0;min-height:1.2em;font-family:var(--f-display);font-size:56px;line-height:1.2;color:#fff}
+.disc .s1{fill:var(--ai)}
+.disc .s0{fill:var(--gold)}
+.disc .t1{fill:var(--on-ai)}
+.disc .t0{fill:var(--on-gold)}
+.disc .rim{fill:var(--surface)}
 </style>
 </head>
 <body>
@@ -360,10 +432,37 @@ button{cursor:pointer;touch-action:manipulation}
     <button class="btn wide ghost" id="leaveBtn" type="button" hidden>部屋を出る</button>
   </section>
 
-  <!-- ゲーム中（画面は次の作業で作る） -->
+  <!-- ゲーム中 -->
   <section id="sGame" class="screen" hidden>
-    <div class="stack"><p class="eyebrow">部屋 <span class="num" id="gCode">-----</span></p><h2 class="h2">ゲーム中</h2><p class="lead" id="gNow" role="status"></p></div>
-    <ul class="textlog" id="gLog" aria-live="polite"></ul>
+    <div class="ghead"><h2 class="m0 gch" id="gChapter">第1章</h2><p class="m0 grest num" id="gRest"></p></div>
+    <button class="strip" id="gStrip" type="button"></button>
+    <p class="hint m0" id="gStripNote"></p>
+    <div id="gParty" hidden></div>
+    <div class="panel live">
+      <p class="panel-title">実況</p>
+      <p class="m0 gnow" id="gNow" aria-live="polite"></p>
+      <ul class="textlog" id="gLog"></ul>
+    </div>
+    <div class="notice" id="gHostOff" hidden>
+      <p class="m0" id="gHostOffText"></p>
+      <button class="btn sm" id="gHostTake" type="button">幹事を引き継ぐ</button>
+    </div>
+    <div class="mystat" id="gMine"></div>
+    <div class="notice" id="gAway" hidden>
+      <p class="m0" id="gAwayText"></p>
+      <button class="btn primary wide" id="gBack" type="button">席に戻る</button>
+    </div>
+    <div class="turnbar" id="gTurn"></div>
+    <div id="gStage" class="stack"></div>
+    <div id="gTimer" class="stack"></div>
+    <div id="gVoice" class="stack"></div>
+    <div class="gnav">
+      <button class="btn" id="gPeople" type="button">みんなの様子</button>
+      <button class="btn" id="gMap" type="button">全体の地図</button>
+      <button class="btn" id="gMenu" type="button">メニュー</button>
+    </div>
+    <p class="eyebrow center">部屋 <span class="num" id="gCode">-----</span>
+      <button class="lockpill dark js-log" type="button"><svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>暗号化中 ・ 通信ログ</button></p>
   </section>
 
   <!-- 結果（画面は次の作業で作る） -->
@@ -666,6 +765,7 @@ function saveSession() { if (room) seatStore.set(SESSION_KEY, { code: CODE, key:
 function startRoom(o) {
   stopRoom();
   CODE = o.code; KEY = o.key; PID = o.pid; wasIn = false; joinState = 'idle'; joinTries = 0;
+  resetGameView();
   const r = J.Room({
     transport: o.transport || J.makeTransport(NET, o.code), key: o.key, code: o.code, pid: o.pid, R, C, url: o.url, initial: o.initial,
     onState: s => { if (room === r) onState(s); },
@@ -769,19 +869,21 @@ function requestJoin() {
   send();
 }
 function onState(s) {
+  const before = S;
   S = s;
   clearTimeout(findTimer); findTimer = 0;
   saveSession();
   if (S.players[PID]) { wasIn = true; joinState = 'idle'; clearTimeout(joinTimer); joinTimer = 0; }
   else if (wasIn) { toast('幹事が部屋から外したよ', 3500); forgetRoom(); home(); return; }
   else if (S.phase === 'lobby' && joinState === 'idle') requestJoin();
+  onTransition(before, s);
   render();
 }
 function onStatus(k) {
   if (k === 'up') { stuck = false; paintStuck(); net(false); saveSession(); }
   else if (k === 'down') net(true, '通信が切れた。つなぎ直してるよ…');
   else if (k === 'stuck') { stuck = true; paintStuck(); }
-  else if (k === 'clash') { toast('ほかの人と同時だった。もう一度押してね', 3000); Sound.buzz(); }
+  else if (k === 'clash') { toast('ほかの人と同時に押したみたい。今の画面を確かめてね', 3000); Sound.buzz(); }
 }
 function paintStuck() { $('#stuckBox').hidden = !(stuck && room); }
 /* 自分の操作を書く。書けなかったら知らせる */
@@ -797,8 +899,9 @@ function render() {
   if (!S || !room) return;
   const inRoom = !!S.players[PID];
   if (S.phase === 'lobby') { show('sLobby'); renderLobby(); }
-  else if (S.phase === 'play') { if (inRoom) { show('sGame'); renderGame(); } else { show('sSeat'); renderSeat(); } }
-  else { show('sResult'); }
+  if (S.phase !== 'play') document.title = '人生道中すごろく';
+  if (S.phase === 'play') { if (inRoom) { show('sGame'); renderGame(); } else { show('sSeat'); renderSeat(); } }
+  else if (S.phase === 'result') { clearTimeout(gameTimer); show('sResult'); }
 }
 const chaptersOf = mode => C.MODES[mode].map(id => C.CHAPTERS[id].title).join(' → ');
 const fmtMin = min => { const m = Math.max(5, Math.round(min / 5) * 5); return m >= 60 ? Math.floor(m / 60) + '時間' + (m % 60 ? (m % 60) + '分' : '') : m + '分'; };
@@ -918,14 +1021,555 @@ async function takeSeat(id) {
   waitForState();
 }
 
-/* ===== ゲーム中（画面は次の作業で作る。今は実況だけ） ===== */
+/* ===== ゲーム中 =====
+  画面は全部 S（今の状態）から描く。開き直しても、選ぶ途中でも同じ画面になる。
+  選びかけの入力（大勝負の金額など）を消さないよう、各部分は「中身が変わった時だけ」作り直す */
+const TOKEN_COLORS = ['#b3261e', '#1d5fbf', '#1b7f3b', '#8e44ad', '#b85c00', '#00798c', '#a61e72', '#5d4037', '#3f51b5', '#6b7d00'];   // 白い文字とのコントラスト 4.5 以上
+const STRIP_BACK = 2, STRIP_CELLS = 15;     // 盤の帯：自分のまわり15マス（後ろ2・自分・前12）
+const PROXY_SOME_MS = 60000;                // 60秒反応がない：幹事・天の声・直前の番の人に「代わりに進める」
+const PROXY_ALL_MS = 120000;                // 120秒：全員に
+const PARTY_SKIP_MS = 90000;                // 宴会マスの結果が90秒押されない：全員に「とばす」
+const PICK_AUTO_MS = 20000;                 // 天の声がお題を20秒選ばない：1つ目に決める
+const HOST_OFF_MS = 60000;                  // 「つながっていない」（60秒）からさらに60秒 → 合わせて2分で幹事を引き継げる
+const WHEEL_MS = 2000, WHEEL_SHOW_MS = 700; // ルーレットが回る時間と、出た目を見せる時間
+const LIVE_NEW_MAX = 3, LIVE_OLD_MAX = 4;   // 実況：新しく起きたこと（大きく）と、その前（小さく）
+const CELL_INFO = {
+  start: { s: 'スタート', m: 'ス' }, normal: { s: '', m: '' }, party: { s: '宴会', m: '宴' }, payday: { s: '給料日', m: '給' },
+  branch: { s: '分かれ道', m: '分' }, gate: { s: '門', m: '門' }, goal: { s: 'ゴール', m: 'ゴ' },
+  jobchange: { s: '転職', m: '転' }, invest: { s: '投資', m: '投' }, venture: { s: '独立', m: '独' }
+};
+const WAIT_TEXT = {
+  spin: 'がルーレットを回すのを待ってる', lane: 'が分かれ道で道を選んでる', job: 'が職業を選んでる', house: 'が家を選んでる',
+  invest: 'が投資するか考えてる', venture: 'が独立するか考えてる', bigbet: 'が最後の大勝負に賭けるか考えてる'
+};
+const reduceMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const yen = n => n + '万円';
+const initialOf = name => Array.from(String(name || '?'))[0] || '?';
+const colorOf = id => TOKEN_COLORS[Math.max(0, S.order.indexOf(id)) % TOKEN_COLORS.length];
+const jobOf = id => C.JOBS.find(j => j.id === id) || null;
+const houseName = p => { const x = p.house && C.HOUSES.find(v => v.id === p.house.id); return x ? x.name.split('（')[0] : 'なし'; };
+const familyText = p => [p.married ? '結婚' : '', p.kids ? '子ども' + p.kids + '人' : '', p.pets ? 'ペット' + p.pets + '匹' : ''].filter(Boolean).join('・') || 'ひとり';
+const boardNow = () => R.boardOf(S, C);
+const chapterOfPos = (b, pos) => { const ids = C.MODES[S.room.mode], i = ids.indexOf(b.cells[pos].ch); return { no: i + 1, title: C.CHAPTERS[ids[Math.max(0, i)]].title }; };
+const actives = () => S.order.filter(id => !S.players[id].done);
+const nameOf = id => (S.players[id] ? S.players[id].name : '?');
+function rollDice() { const b = new Uint32Array(1); crypto.getRandomValues(b); return 1 + (b[0] % 10); }
+const rollIn = a => (a && (a.type === 'spin' || (a.type === 'venture' && a.go) || (a.type === 'bigbet' && a.amt > 0)) ? a.roll : 0);
+/* append は null を「null」という文字にしてしまうので、出さない子を外してから入れる */
+const put = (el, ...kids) => { el.append(...kids.flat().filter(k => k != null && k !== false)); return el; };
+function token(id, extra) {
+  return h('span', { class: 'tok' + (id === PID ? ' me' : '') + (extra ? ' ' + extra : ''), style: 'background:' + colorOf(id), 'aria-hidden': 'true' }, initialOf(nameOf(id)));
+}
+/* 押したら次の状態が届くまで押せなくする（書けなかったら戻す）。
+   同時に押した相手が勝つと、画面の中身が同じまま新しい状態が届く。その時は unstick() で押せるように戻す */
+async function press(btn, fn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.dataset.busy = String(S ? S.seq : -1);
+  let ok = false;
+  try { ok = await fn(); } finally { if (!ok && btn.isConnected) { btn.disabled = false; btn.removeAttribute('data-busy'); } }
+}
+function unstick(box) {
+  $$('[data-busy]', box).forEach(b => { if (b.dataset.busy !== String(S.seq)) { b.disabled = false; b.removeAttribute('data-busy'); } });
+}
+const actBtn = (label, cls, make, extra) => h('button', Object.assign({ class: 'btn ' + cls, type: 'button',
+  onclick: e => press(e.currentTarget, () => act(typeof make === 'function' ? make() : make)) }, extra || {}), label);
+/* 番の順で、cur の前の（ゴールしていない）人・後の人 */
+function neighborOf(cur, dir) {
+  const n = S.order.length, i0 = S.order.indexOf(cur);
+  for (let k = 1; k < n; k++) { const id = S.order[(i0 + dir * k + n * k) % n]; if (!S.players[id].done && id !== cur) return id; }
+  return null;
+}
+/* 「次は◯◯」：1回休みの人は飛ばす（rules.js の endTurn と同じ順） */
+function nextUp(cur) {
+  const n = S.order.length, i0 = S.order.indexOf(cur);
+  for (let k = 1; k <= n; k++) { const id = S.order[(i0 + k) % n], q = S.players[id]; if (!q.done && !(q.skip > 0)) return id; }
+  return neighborOf(cur, 1);
+}
+
+let prevCur = null, gameTimer = 0, timerKey = '', turnSince = 0, pickSent = false, logMark = '', liveCount = 0;
+let actionKey = null, partyKey = null, voiceKey = null, wheelBusy = false, wheelAngle = 0;
+const offSince = {};
+function resetGameView() {
+  clearTimeout(gameTimer); gameTimer = 0;
+  prevCur = null; timerKey = ''; logMark = ''; liveCount = 0; actionKey = null; partyKey = null; voiceKey = null; pickSent = false;
+  Object.keys(offSince).forEach(k => delete offSince[k]);
+}
+
 function renderGame() {
+  if (wheelBusy) return;   // ルーレットが止まってから描く（結果を先に見せない）
+  const mine = S.players[PID], cur = R.current(S);
   $('#gCode').textContent = CODE;
-  const cur = R.current(S);
-  $('#gNow').textContent = cur ? '今は ' + S.players[cur].name + ' の番' : '';
+  renderHead(mine);
+  renderStrip(mine, cur);
+  renderParty(mine, cur);
+  renderLive();
+  renderMine(mine);
+  renderTurn(mine, cur);
+  renderAction(mine, cur);
+  renderVoice(mine);
+  turnTimer();
+  const myTurn = cur === PID && mine.away === 'no';
+  document.title = myTurn ? '●あなたの番｜人生道中すごろく' : '人生道中すごろく';
+  if (myTurn && prevCur !== PID) notifyTurn();
+  prevCur = cur;
+}
+function renderHead(mine) {
+  if (mine.done) {
+    $('#gChapter').textContent = '天の声';
+    $('#gRest').textContent = 'ゴール' + (S.goals.indexOf(PID) + 1) + '番目';
+    return;
+  }
+  const b = boardNow(), ch = chapterOfPos(b, mine.pos);
+  $('#gChapter').textContent = '第' + ch.no + '章 ' + ch.title;
+  $('#gRest').textContent = 'ゴールまで' + b.dist[mine.pos] + 'マス';
+}
+/* これから通るマス（分かれ道は選んだ道、まだなら安全な道。rules.js の進み方と同じ） */
+function pathAhead(b, p, n) {
+  const out = [];
+  let pos = p.pos, lane = p.lane;
+  for (let i = 0; i < n; i++) {
+    const c = b.cells[pos];
+    if (c.t === 'goal') break;
+    let nx = c.next[0];
+    if (c.t === 'branch') { const safe = C.CHAPTERS[c.ch].branch.a.safe ? 'a' : 'b'; nx = c.next[(lane || safe) === 'b' ? 1 : 0]; lane = null; }
+    out.push(nx); pos = nx;
+  }
+  return out;
+}
+/* 盤の帯：自分のまわり15マス＋そこにいる全員のコマ。ゴールした人（天の声）は今の番の人のまわりを見る */
+function renderStrip(mine, cur) {
+  const b = boardNow(), focus = mine.done && cur ? S.players[cur] : mine;
+  const ahead = pathAhead(b, focus, STRIP_CELLS - 1 - STRIP_BACK);
+  const back = focus.trail.slice(0, -1).slice(-Math.max(STRIP_BACK, STRIP_CELLS - 1 - ahead.length));
+  const cells = back.concat(focus.pos, ahead).slice(-STRIP_CELLS);
+  const at = {};
+  S.order.forEach(id => { const q = S.players[id]; (at[q.pos] = at[q.pos] || []).push(id); });
+  const strip = $('#gStrip');
+  strip.textContent = '';
+  cells.forEach(i => {
+    const c = b.cells[i];
+    strip.append(h('span', { class: 'cell t-' + c.t + (i === focus.pos ? ' here' : ''), 'aria-hidden': 'true' },
+      h('span', { class: 'cl' }, i === focus.pos ? (focus.id === PID ? 'あなた' : focus.name) : CELL_INFO[c.t].s),
+      h('span', { class: 'toks' }, (at[i] || []).map(id => token(id)))));
+  });
+  const inStrip = new Set(cells), seen = S.order.filter(id => inStrip.has(S.players[id].pos));
+  const outside = S.order.filter(id => !inStrip.has(S.players[id].pos) && !S.players[id].done);
+  const fwd = outside.filter(id => b.dist[S.players[id].pos] < b.dist[focus.pos]).length, bwd = outside.length - fwd;
+  const who = focus.id === PID ? 'あなた' : focus.name;
+  strip.setAttribute('aria-label', '盤：' + who + 'のまわり15マス。' + (seen.length ? 'ここにいる人：' + seen.map(nameOf).join('、') + '。' : '') + '押すと全体の地図');
+  $('#gStripNote').textContent = (fwd || bwd ? 'この先に' + fwd + '人・後ろに' + bwd + '人。' : '') + '盤を押すと全体の地図';
+}
+/* 実況：新しく起きたことを大きく（読み上げにも出す）、その前を小さく */
+const logLine = e => { const p = e.pid && S.players[e.pid]; return p && e.text.indexOf(p.name) !== 0 ? p.name + '：' + e.text : e.text; };
+function renderLive() {
+  const L = S.log, sig = e => e.t + '|' + e.text;
+  const i = logMark ? L.map(sig).lastIndexOf(logMark) : -1;
+  const fresh = logMark && i >= 0 ? L.slice(i + 1) : L.slice(-1);
+  if (L.length) logMark = sig(L[L.length - 1]);
+  if (fresh.length) {
+    const shown = fresh.slice(-LIVE_NEW_MAX), now = $('#gNow');
+    now.textContent = '';
+    shown.forEach(e => now.append(h('span', {}, logLine(e))));
+    liveCount = shown.length;
+  }
   const ul = $('#gLog');
   ul.textContent = '';
-  S.log.slice(-10).reverse().forEach(e => ul.append(h('li', {}, e.text)));
+  L.slice(0, Math.max(0, L.length - liveCount)).slice(-LIVE_OLD_MAX).reverse().forEach(e => ul.append(h('li', {}, logLine(e))));
+}
+/* 自分だけに見える：職業・お金・借金・家・家族（お金はほかの人の画面には出さない） */
+function renderMine(mine) {
+  const j = jobOf(mine.job), nums = Object.keys(S.invest).filter(k => S.invest[k].includes(PID)).sort((a, b) => a - b);
+  const box = $('#gMine');
+  box.textContent = '';
+  put(box,
+    h('span', { class: 'who' }, mine.done ? 'あなたのお金（ゴールした時点で確定）・あなただけに見えている' : 'あなただけに見えている'),
+    h('span', {}, '職業 ', h('b', {}, j ? j.name : 'まだ'), j ? '（給料' + mine.salary + '万円）' : ''),
+    h('span', {}, '所持金 ', h('b', {}, yen(mine.cash))),
+    h('span', {}, '借金 ', h('b', {}, yen(mine.debt))),
+    h('span', {}, '家 ', h('b', {}, houseName(mine))),
+    h('span', {}, '家族 ', h('b', {}, familyText(mine))),
+    nums.length ? h('span', {}, '投資した数字 ', h('b', {}, nums.join('・'))) : null,
+    mine.upkeep ? h('span', {}, '給料日の出費 ', h('b', {}, yen(mine.upkeep))) : null,
+    mine.skip ? h('span', { class: 'tag' }, '1回休み' + (mine.skip > 1 ? '×' + mine.skip : '')) : null);
+  const away = $('#gAway');
+  away.hidden = mine.done || mine.away === 'no';
+  $('#gAwayText').textContent = mine.away === 'auto' ? '最後まで自動になってる。あなたの番は自動で進む（順位には残る）。' : '席を外してる。あなたの番は自動で進む。';
+}
+function renderTurn(mine, cur) {
+  const bar = $('#gTurn');
+  bar.textContent = '';
+  if (!cur) { bar.className = 'turnbar'; return; }
+  const p = S.players[cur], nx = nextUp(cur);
+  const myTurn = cur === PID && mine.away === 'no';
+  bar.className = 'turnbar' + (myTurn ? ' mine' : '');
+  put(bar, cur === PID ? (myTurn ? 'あなたの番！' : 'あなたの番（自動で進む）') : '今は ' + p.name + ' の番' + (p.away !== 'no' ? '（自動で進む）' : ''),
+    nx ? h('small', {}, '次は ' + nameOf(nx)) : null);
+}
+/* 自分の番が来た：音と大きな表示（Push 通知はない） */
+function notifyTurn() {
+  Sound.ding();
+  const tapped = !navigator.userActivation || navigator.userActivation.hasBeenActive;   // 一度も触っていないと振動は止められる
+  try { if (tapped && navigator.vibrate) navigator.vibrate(150); } catch (e) { /* 振動できなくても続ける */ }
+  const bar = $('#gTurn');
+  bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
+  const now = $('#gNow');
+  now.prepend(h('span', {}, 'あなたの番！'));
+}
+
+/* ===== 自分の番の操作：step と立場からボタンを出す ===== */
+function laneHints(def) {
+  const t = [];
+  if (def.cost) t.push('通るのに' + def.cost + '万円');
+  if (def.mark === 'shugyo') t.push('医者・弁護士などの職業カードが出る');
+  if (def.extra) t.push(def.extra + 'マス長い');
+  t.push(def.mood === 'risky' ? 'お金が大きく動く' : 'おだやか');
+  if (def.safe) t.push('自動の時はこっち');
+  return t.join('・');
+}
+function renderAction(mine, cur) {
+  const st = S.step, key = [cur, JSON.stringify(st), mine.away, mine.done].join('|');
+  if (key === actionKey) { unstick($('#gStage')); return; }
+  actionKey = key;
+  const box = $('#gStage');
+  box.textContent = '';
+  if (!cur || !st || st.k === 'party') return;   // 宴会マスは上の大きな札で
+  if (cur !== PID) {
+    const p = S.players[cur];
+    box.append(h('p', { class: 'lead m0' }, p.name + ' ' + (WAIT_TEXT[st.k] || 'の番') + (p.away !== 'no' ? '（自動で進むよ）' : '…')));
+    return;
+  }
+  if (mine.away !== 'no') return;   // 自動で進む（「席に戻る」は上に出ている）
+  const seed = () => randomId(10);
+  switch (st.k) {
+    case 'spin':
+      box.append(actBtn('ルーレットを回す', 'big gold glow', () => ({ type: 'spin', roll: rollDice(), seed: seed() })));
+      break;
+    case 'lane': {
+      const ch = boardNow().cells[st.at].ch, br = C.CHAPTERS[ch].branch;
+      put(box, h('p', { class: 'h3' }, '分かれ道！どっちに進む？'),
+        st.left > 0 ? h('p', { class: 'hint m0' }, '選んだ道を、のこり' + st.left + 'マス進む') : null,
+        h('div', { class: 'cards' }, ['a', 'b'].map(l => actBtn([br[l].label, h('small', {}, laneHints(br[l]))], 'card-btn', { type: 'lane', lane: l }))));
+      break;
+    }
+    case 'job': {
+      const nowJob = jobOf(mine.job);
+      put(box, h('p', { class: 'h3' }, st.late ? '途中参加：職業を選んでね' : st.change ? '転職マス：職業を選び直せる' : '職業を選ぶ（3枚から1枚）'),
+        h('div', { class: 'cards' }, st.cards.map(id => {
+          const j = jobOf(id);
+          return actBtn([j.name + '（給料' + j.salary + '万円）', h('small', {}, j.skillText + (j.tier === 'shugyo' ? '・修行した人だけ' : ''))], 'card-btn', { type: 'job', jobId: id });
+        })),
+        st.change ? actBtn('今の仕事を続ける' + (nowJob ? '（' + nowJob.name + '）' : ''), 'wide', { type: 'job', jobId: null }) : null);
+      break;
+    }
+    case 'house':
+      box.append(h('p', { class: 'h3' }, '家を買う？（3軒から1軒）'),
+        h('p', { class: 'hint m0' }, '清算の時、ルーレットで売値が決まる（買った値段の0.5〜2倍）。足りない分は借金になる。'),
+        h('div', { class: 'cards' }, st.cards.map(id => {
+          const x = C.HOUSES.find(v => v.id === id);
+          return actBtn([x.name, h('small', {}, x.price + '万円' + (x.price > mine.cash ? '（足りない分は借金）' : ''))], 'card-btn', { type: 'house', houseId: id });
+        })),
+        actBtn('家を買わない', 'wide', { type: 'house', houseId: null }));
+      break;
+    case 'invest': {
+      const cost = C.SHOBU.investCost, mineNums = Object.keys(S.invest).filter(k => S.invest[k].includes(PID));
+      box.append(h('p', { class: 'h3' }, '投資する？（' + cost + '万円）'),
+        h('p', { class: 'hint m0' }, '1〜10の数字を1つ選ぶ。だれかのルーレットでその数字が出るたびに +' + C.SHOBU.dividend + '万円（自分がゴールするまで）。'),
+        h('div', { class: 'numgrid' }, Array.from({ length: 10 }, (_, k) => k + 1).map(n =>
+          actBtn([String(n), mineNums.includes(String(n)) ? h('small', {}, '投資ずみ') : null], '', { type: 'invest', num: n }, { 'aria-label': n + 'に投資する' }))),
+        actBtn('投資しない', 'wide', { type: 'invest', num: null }));
+      break;
+    }
+    case 'venture': {
+      const V = C.SHOBU;
+      box.append(h('p', { class: 'h3' }, '独立する？'),
+        h('p', { class: 'hint m0' }, 'ルーレットで' + V.ventureLine + '以上なら +' + V.ventureWin + '万円の大成功。' + (V.ventureLine - 1) + '以下なら −' + V.ventureLoss + '万円。'),
+        actBtn('独立する（ルーレットを回す）', 'big gold', () => ({ type: 'venture', go: true, roll: rollDice(), seed: seed() })),
+        actBtn('独立しない', 'wide', { type: 'venture', go: false }));
+      break;
+    }
+    case 'bigbet': {
+      const hi = C.DAINI.hiFrom, start = Math.min(st.max, Math.max(st.unit, Math.floor(st.max / 2 / st.unit) * st.unit));
+      const out = h('output', { for: 'betAmt', id: 'betOut' }, yen(start));
+      const rng = h('input', { type: 'range', id: 'betAmt', min: st.unit, max: st.max, step: st.unit, value: start, 'aria-label': '賭ける金額（万円）',
+        oninput: e => { out.textContent = yen(+e.target.value); } });
+      const bet = g => () => ({ type: 'bigbet', amt: +rng.value, guess: g, roll: rollDice(), seed: seed() });
+      box.append(h('p', { class: 'h3' }, '最後の大勝負！いくら賭ける？'),
+        h('p', { class: 'hint m0' }, '最大 ' + yen(st.max) + '（' + st.unit + '万円きざみ）。当たれば賭けた分がもらえて、はずれたら払う。'),
+        h('div', { class: 'betrow' }, rng, out),
+        h('div', { class: 'row' }, actBtn('大（' + hi + '〜10）に賭ける', 'gold', bet('hi'), { style: 'flex:1' }), actBtn('小（1〜' + (hi - 1) + '）に賭ける', 'primary', bet('lo'), { style: 'flex:1' })),
+        actBtn('大勝負をしない', 'wide', { type: 'bigbet', amt: 0 }));
+      break;
+    }
+  }
+}
+
+/* ===== 宴会マス：全員の画面にお題を大きく。立場ごとにボタンを出す ===== */
+function topicText(kind, id) {
+  if (kind === 'custom') return S.room.custom[Number(String(id).split('-')[1])] || '';
+  const t = C.PARTY.kinds[kind].items.find(x => x.id === id);
+  return t ? t.text : '';
+}
+function payNote(kind) {
+  const P = C.PARTY.pay[kind];
+  if (kind === 'kanpai') return '乾杯したら、ゴールしていない全員が +' + P + '万円';
+  if (kind === 'duel') return '勝った人が、負けた人から ' + P + '万円もらう';
+  if (kind === 'seeno') return '答えがそろった人は、それぞれ ' + P + '万円×そろった人数';
+  return '答えたら +' + P.ok + '万円・パスなら −' + P.pass + '万円';
+}
+function renderParty(mine, cur) {
+  const box = $('#gParty'), st = S.step;
+  const isParty = !!(cur && st && st.k === 'party');
+  const key = isParty ? [cur, JSON.stringify(st), mine.done].join('|') : '';
+  box.hidden = !isParty;
+  if (key === partyKey) { unstick(box); return; }
+  partyKey = key;
+  box.textContent = '';
+  if (!isParty) return;
+  const K = C.PARTY.kinds[st.kind], lander = S.players[cur], isLander = cur === PID, isVoice = mine.done;
+  const card = h('div', { class: 'party' }, h('p', { class: 'eyebrow' }, '宴会マス・' + K.label), h('p', { class: 'm0' }, lander.name + ' が止まった'));
+  box.append(card);
+  if (!st.topic) {
+    if (!isVoice) { card.append(h('p', { class: 'topic' }, '天の声がお題を選んでる…'), h('p', { class: 'hint m0' }, '20秒たったら自動で決まるよ')); return; }
+    const own = h('input', { class: 'input', maxlength: String(C.LIMITS.topicMax), placeholder: '自分でお題を書く（' + C.LIMITS.topicMax + '文字まで）', 'aria-label': '自分で書くお題' });
+    card.append(h('p', { class: 'h3' }, '天の声：お題を選んでね（20秒で自動で1つ目）'),
+      h('div', { class: 'cards' }, st.cands.map((id, i) => actBtn(topicText(st.kind, id), 'card-btn', { type: 'partyPick', idx: i }))),
+      own,
+      actBtn('書いたお題にする', 'wide', () => ({ type: 'partyPick', idx: null, text: clipText(own.value, C.LIMITS.topicMax) })));
+    return;
+  }
+  card.append(h('p', { class: 'topic' }, st.topic.text), h('p', { class: 'paynote' }, payNote(st.kind)));
+  const res = r => ({ type: 'partyResolve', res: r });
+  switch (st.kind) {
+    case 'kanpai':
+      card.append(isLander ? actBtn('乾杯した！', 'big gold', res({ done: true })) : h('p', { class: 'm0' }, lander.name + ' の音頭で乾杯！（押すのは ' + lander.name + '）'));
+      break;
+    case 'duel': {
+      if (!st.target) {
+        const rivals = actives().filter(id => id !== cur);
+        card.append(isLander
+          ? h('div', { class: 'stack' }, h('p', { class: 'h3' }, '対決の相手を指名してね'), h('div', { class: 'cards' }, rivals.map(id => actBtn(nameOf(id), 'wide', { type: 'partyTarget', target: id }))))
+          : h('p', { class: 'm0' }, lander.name + ' が対決の相手を選んでる…'));
+        break;
+      }
+      const judge = isLander || PID === st.target || isVoice;
+      card.append(h('p', { class: 'h3' }, lander.name + ' 対 ' + nameOf(st.target)),
+        judge ? h('div', { class: 'cards' }, [cur, st.target].map(id => actBtn(nameOf(id) + ' の勝ち', isVoice ? 'gold wide' : 'wide', res({ winner: id }))))
+          : h('p', { class: 'm0' }, '勝負の行方を見守ってね（勝った人は本人か天の声が押す）'));
+      break;
+    }
+    case 'seeno': {
+      if (!(isLander || isVoice)) { card.append(h('p', { class: 'm0' }, 'せーので答えてね！ そろった人は ' + lander.name + (R.voices(S).length ? 'か天の声' : '') + ' が選ぶ')); break; }
+      const picked = new Set(), go = actBtn('そろった人を決める（0人）', 'gold wide', () => res({ matched: [...picked] }));
+      const seg = h('div', { class: 'seg pickseg', role: 'group', 'aria-label': '答えがそろった人' }, actives().map(id => h('button', { type: 'button', 'aria-pressed': 'false',
+        onclick: e => { const b = e.currentTarget, on = !picked.has(id); if (on) picked.add(id); else picked.delete(id); b.setAttribute('aria-pressed', String(on)); go.textContent = 'そろった人を決める（' + picked.size + '人）'; } }, nameOf(id))));
+      card.append(h('p', { class: 'h3' }, '答えがそろった人を選んでね'), seg, go);
+      break;
+    }
+    default:   // question / renai / custom
+      card.append(isLander
+        ? h('div', { class: 'stack' }, h('p', { class: 'm0' }, '答えてね。答えたら、ほかの人が「OK」を押してくれる'), actBtn('パスする（−' + C.PARTY.pay[st.kind].pass + '万円）', 'wide', res({ pass: true })))
+        : actBtn(lander.name + ' が答えた！ OK', isVoice ? 'big gold' : 'big primary', res({ ok: true })));
+  }
+}
+
+/* ===== 天の声：予想（ゴールした直後に1回） ===== */
+function renderVoice(mine) {
+  const box = $('#gVoice'), pred = S.predictions[PID], act0 = actives();
+  const key = mine.done ? [JSON.stringify(pred || null), act0.join(',')].join('|') : '';
+  if (key === voiceKey) { unstick(box); return; }
+  voiceKey = key;
+  box.textContent = '';
+  if (!mine.done) return;
+  const panel = h('div', { class: 'panel' }, h('p', { class: 'panel-title' }, 'あなたは天の声'),
+    h('p', { class: 'm0 small' }, 'お金はゴールの時点で確定した。宴会マスのお題選びと判定、反応がない人の代わりに進めるのが役目。'));
+  box.append(panel);
+  if (pred) {
+    panel.append(h('p', { class: 'm0' }, 'あなたの予想：いちばんお金持ち＝' + nameOf(pred.richest) + '・最後にゴール＝' + nameOf(pred.last) + '（結果画面で答え合わせ）'));
+    return;
+  }
+  if (!act0.length) return;
+  const sel = { richest: null, last: null };
+  const go = actBtn('予想する', 'gold wide', () => ({ type: 'predict', richest: sel.richest, last: sel.last }), { disabled: true });
+  const ask1 = (label, k) => {
+    const seg = h('div', { class: 'seg pickseg', role: 'group', 'aria-label': label }, act0.map(id => h('button', { type: 'button', 'aria-pressed': 'false',
+      onclick: e => { sel[k] = id; $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); go.disabled = !(sel.richest && sel.last); } }, nameOf(id))));
+    return h('div', { class: 'optrow' }, h('span', { class: 'label' }, label), seg);
+  };
+  panel.append(h('p', { class: 'h3' }, '予想しよう（お金には影響しない）'),
+    ask1('残りの人で、最後のお金がいちばん多いのは？', 'richest'), ask1('最後にゴールするのは？', 'last'), go);
+}
+
+/* ===== 時間で出るボタン：受け取ってからの経過で、代わりに進める（60秒/120秒）・とばす（90秒）・お題を自動で決める（20秒） ===== */
+function turnTimer() {
+  clearTimeout(gameTimer); gameTimer = 0;
+  const box = $('#gTimer');
+  box.textContent = '';
+  if (!S || !room || S.phase !== 'play' || !S.players[PID]) return;
+  const cur = R.current(S), st = S.step, mine = S.players[PID], now = Date.now(), isHost = S.room.hostId === PID;
+  const key = cur + '|' + JSON.stringify(st);
+  if (key !== timerKey) { timerKey = key; turnSince = now; pickSent = false; }
+  const el = now - turnSince, waits = [];
+  /* 幹事のスマホが2分つながっていない → 引き継げる */
+  const host = S.room.hostId;
+  if (host === PID || room.isOnline(host)) delete offSince[host];
+  else offSince[host] = offSince[host] || now;
+  let hostGone = false;
+  if (!isHost && offSince[host]) { const t = now - offSince[host]; if (t >= HOST_OFF_MS) hostGone = true; else waits.push(HOST_OFF_MS - t); }
+  $('#gHostOff').hidden = !hostGone;
+  if (hostGone) $('#gHostOffText').textContent = '幹事（' + nameOf(host) + '）のスマホが2分つながっていない。代わりに幹事をする人は押してね。';
+  if (cur && st && st.k === 'party') {
+    if (st.cands && !st.topic) {
+      if (el >= PICK_AUTO_MS) {
+        if (!pickSent && room.isCoordinator()) { pickSent = true; room.write({ by: PID, type: 'partyPick', idx: 0, timeout: true, for: cur }); }
+      } else waits.push(PICK_AUTO_MS - el);
+    }
+    if (el >= PARTY_SKIP_MS) box.append(h('p', { class: 'hint m0' }, '宴会マスの結果が90秒押されていない'), actBtn('宴会マスをとばす（お金の増減なし）', 'wide', { type: 'partyResolve', res: { skip: true }, timeout: true, for: cur }));
+    else waits.push(PARTY_SKIP_MS - el);
+  } else if (cur && cur !== PID) {
+    const need = isHost || mine.done || neighborOf(cur, -1) === PID ? PROXY_SOME_MS : PROXY_ALL_MS;
+    if (el >= need) {
+      const name = nameOf(cur);
+      box.append(h('p', { class: 'hint m0' }, name + ' の反応が' + Math.round(need / 1000) + '秒ない。代わりに進められる（選ぶ時は安全な方・しない方）'),
+        actBtn(st.k === 'spin' ? name + ' の代わりにルーレットを回す' : name + ' の代わりに選ぶ', 'wide', () => R.proxyAction(S, C, Math.random, PID)));
+    } else waits.push(need - el);
+  }
+  if (waits.length && !document.hidden) gameTimer = setTimeout(turnTimer, Math.min.apply(null, waits) + 50);
+}
+
+/* ===== ルーレット：1〜10 の円盤が2秒回る（動きを減らす設定なら回さない） ===== */
+function wheelNode() {
+  let w = $('#wheel');
+  if (w) return w;
+  const pt = (deg, r) => { const a = deg * Math.PI / 180; return (r * Math.sin(a)).toFixed(2) + ' ' + (-r * Math.cos(a)).toFixed(2); };
+  let parts = '';
+  for (let n = 1; n <= 10; n++) {
+    const c = (n - 1) * 36, k = n % 2;
+    parts += '<path class="s' + k + '" d="M0 0 L' + pt(c - 18, 96) + ' A96 96 0 0 1 ' + pt(c + 18, 96) + ' Z"/>' +
+      '<text class="t' + k + '" transform="rotate(' + c + ') translate(0 -68)" text-anchor="middle" dominant-baseline="central" font-size="24" font-weight="700">' + n + '</text>';
+  }
+  const disc = h('div', { class: 'disc-wrap' }, h('span', { class: 'ptr' }));
+  disc.insertAdjacentHTML('beforeend', '<svg class="disc" viewBox="-100 -100 200 200" aria-hidden="true"><circle class="rim" r="99"/>' + parts + '<circle class="rim" r="16"/></svg>');
+  w = h('div', { id: 'wheel', class: 'wheel', 'aria-hidden': 'true', hidden: true }, h('p', { class: 'wname' }), disc, h('p', { class: 'wnum' }));
+  document.body.append(w);
+  return w;
+}
+function spinWheel(roll, name) {
+  if (reduceMotion() || document.hidden) return Promise.resolve();
+  const w = wheelNode(), disc = $('svg', w);
+  $('.wname', w).textContent = (name || '') + ' のルーレット';
+  $('.wnum', w).textContent = '';
+  w.hidden = false;
+  const target = (360 - (roll - 1) * 36) % 360, at = ((wheelAngle % 360) + 360) % 360;
+  wheelAngle += 1440 + ((target - at + 360) % 360);
+  void disc.getBoundingClientRect();   // 見えてから回す
+  disc.style.transform = 'rotate(' + wheelAngle + 'deg)';
+  Sound.drum(14);
+  return new Promise(res => setTimeout(() => {
+    $('.wnum', w).textContent = String(roll);
+    Sound.pop();
+    setTimeout(() => { w.hidden = true; res(); }, WHEEL_SHOW_MS);
+  }, WHEEL_MS));
+}
+/* 1つ前の状態から続いて届いた時だけ、ルーレットや音を出す（開き直した時は出さない） */
+function onTransition(before, s) {
+  if (!before || before.phase !== 'play' || s.seq !== before.seq + 1 || !s.last) return;
+  if (s.phase === 'play' && s.step && s.step.k === 'party' && !(before.step && before.step.k === 'party')) Sound.ding();
+  if (s.goals.length > before.goals.length) Sound.fanfare();
+  const roll = rollIn(s.last);
+  if (!roll || wheelBusy || !S.players[PID]) return;
+  const mover = R.current(before);
+  wheelBusy = true;
+  spinWheel(roll, mover ? before.players[mover].name : '').then(() => { wheelBusy = false; render(); });
+}
+
+/* ===== みんなの様子・全体の地図・メニュー ===== */
+function whereText(b, p) {
+  if (p.done) return 'ゴール（' + (S.goals.indexOf(p.id) + 1) + '番目）';
+  const ch = chapterOfPos(b, p.pos);
+  return '第' + ch.no + '章 ' + ch.title + '・ゴールまで' + b.dist[p.pos] + 'マス';
+}
+function openPeople() {
+  if (!S || S.phase !== 'play') return;
+  const b = boardNow(), cur = R.current(S), ul = h('ul', { class: 'people2' });
+  S.order.forEach(id => {
+    const p = S.players[id], j = jobOf(p.job), tags = [];
+    if (id === PID) tags.push('あなた');
+    if (id === S.room.hostId) tags.push('幹事');
+    if (id === cur) tags.push('今の番');
+    if (p.done) tags.push('天の声');
+    if (p.away === 'away') tags.push('席を外してる');
+    if (p.away === 'auto') tags.push('最後まで自動');
+    if (p.skip) tags.push('1回休み');
+    if (!room.isOnline(id)) tags.push('つながってない');
+    ul.append(h('li', {}, token(id), h('span', { class: 'nm' }, p.name, tags.map(t => h('span', { class: 'chip' }, t))),
+      h('span', { class: 'dt' }, '職業：' + (j ? j.name : 'まだ') + '／家：' + houseName(p) + '／家族：' + familyText(p) + '／' + whereText(b, p))));
+  });
+  sheet('みんなの様子', h('div', { class: 'stack' }, h('p', { class: 'hint m0' }, 'お金と借金は本人の画面にだけ出る。順位は結果画面までのお楽しみ。'), ul));
+}
+function openMap() {
+  if (!S || S.phase !== 'play') return;
+  const b = boardNow(), mine = S.players[PID], at = {};
+  S.order.forEach(id => { const q = S.players[id]; (at[q.pos] = at[q.pos] || []).push(id); });
+  const mc = i => { const c = b.cells[i]; return h('span', { class: 'mc t-' + c.t + (i === mine.pos ? ' here' : '') }, (at[i] || []).map(id => token(id)), CELL_INFO[c.t].m ? h('span', { class: 'ty' }, CELL_INFO[c.t].m) : null); };
+  const body = h('div', { class: 'stack' },
+    h('ul', { class: 'textlog' }, S.order.map(id => h('li', {}, nameOf(id) + '：' + whereText(b, S.players[id])))),
+    h('p', { class: 'hint m0' }, 'ス＝スタート・宴＝宴会・給＝給料日・分＝分かれ道・門＝門（必ず止まる）・転＝転職・投＝投資・独＝独立・ゴ＝ゴール。コマは名前の頭文字、金の枠が自分。'));
+  b.chapters.forEach((ch, k) => {
+    const def = C.CHAPTERS[ch.id], main1 = [], laneA = [], laneB = [], main2 = [];
+    for (let i = ch.from; i <= ch.to; i++) {
+      const c = b.cells[i];
+      if (c.lane === 'a') laneA.push(i); else if (c.lane === 'b') laneB.push(i); else (laneA.length ? main2 : main1).push(i);
+    }
+    if (k === 0) main1.unshift(0);
+    if (k === b.chapters.length - 1) main2.push(b.goal);
+    body.append(h('section', { class: 'mapch' }, h('h3', {}, '第' + (k + 1) + '章 ' + def.title),
+      h('div', { class: 'mrow', 'aria-hidden': 'true' }, main1.map(mc)),
+      h('div', { class: 'mrow', 'aria-hidden': 'true' }, h('span', { class: 'lab' }, def.branch.a.label), laneA.map(mc)),
+      h('div', { class: 'mrow', 'aria-hidden': 'true' }, h('span', { class: 'lab' }, def.branch.b.label), laneB.map(mc)),
+      h('div', { class: 'mrow', 'aria-hidden': 'true' }, main2.map(mc))));
+  });
+  sheet('全体の地図', body);
+}
+async function takeHostFlow() {
+  if (await ask('幹事を引き継ぐ？（幹事のスマホが2分つながっていない）', { ok: '引き継ぐ' })) act({ type: 'takeHost' });
+}
+async function endNowFlow() {
+  if (!(await ask('ここで清算して終わる？\nまだゴールしていない人は、ゴールに近い順に並べて清算する。', { ok: '清算する', danger: true }))) return;
+  if (!(await ask('本当に終わる？ もとには戻せない', { ok: '終わる', danger: true }))) return;
+  act({ type: 'endNow' });
+}
+async function leaveGame() {
+  const mine = S && S.players[PID];
+  if (!(await ask('部屋を出る？\nあなたの番は最後まで自動で進む（順位には残る）。リンクを開けば戻れる。', { ok: '出る' }))) return;
+  if (mine && S.phase === 'play' && !mine.done && mine.away !== 'auto') await act({ type: 'away', id: PID, mode: 'auto' });
+  stopRoom(); home();
+}
+function openMenu() {
+  if (!S || !room || !S.players[PID]) return;
+  const mine = S.players[PID], isHost = S.room.hostId === PID, list = h('div', { class: 'menu-list' });
+  const close = () => { const m = list.closest('.modal'); if (m) m.remove(); };
+  const item = (label, fn, cls) => h('button', { class: 'btn wide ' + (cls || ''), type: 'button', onclick: () => { close(); fn(); } }, label);
+  if (S.phase === 'play' && !mine.done) {
+    if (mine.away === 'no') {
+      list.append(item('席を外す（戻るまで自動で進む）', () => act({ type: 'away', id: PID, mode: 'away' })),
+        item('最後まで自動にする（寝落ち・先に帰る時）', async () => { if (await ask('最後まで自動にする？ 順位には残る。戻ってきたら「席に戻る」で解除できる', { ok: '自動にする' })) act({ type: 'away', id: PID, mode: 'auto' }); }));
+    } else list.append(item('席に戻る', () => act({ type: 'away', id: PID, mode: 'no' }), 'primary'));
+  }
+  list.append(item('みんなの様子', openPeople), item('全体の地図', openMap), item('通信ログ', openLog));
+  if (isHost && S.phase === 'play') {
+    actives().filter(id => id !== PID).forEach(id => {
+      const p = S.players[id], on = p.away === 'auto';
+      list.append(item(p.name + (on ? ' の自動をやめる' : ' を最後まで自動にする'), async () => {
+        if (await ask(p.name + (on ? ' の自動をやめる？' : ' を最後まで自動にする？（寝落ち・先に帰った時）'), { ok: on ? 'やめる' : '自動にする' })) act({ type: 'away', id, mode: on ? 'no' : 'auto' });
+      }));
+    });
+    list.append(item('ここで清算して終わる（緊急）', endNowFlow, 'danger'));
+  }
+  if (!isHost && !$('#gHostOff').hidden) list.append(item('幹事を引き継ぐ', takeHostFlow));
+  list.append(item('効果音を' + (Sound.on ? 'オフにする' : 'オンにする'), () => { Sound.on = !Sound.on; toast(Sound.on ? '効果音オン' : '効果音オフ'); }),
+    item('部屋を出る', leaveGame, 'ghost'));
+  sheet('メニュー', list);
 }
 
 /* ===== はじめの画面 ===== */
@@ -997,6 +1641,14 @@ function bindButtons() {
   $('#lCustomSave').addEventListener('click', saveCustom);
   $('#startBtn').addEventListener('click', startGame);
   $('#leaveBtn').addEventListener('click', leaveLobby);
+  $('#gStrip').addEventListener('click', openMap);
+  $('#gMap').addEventListener('click', openMap);
+  $('#gPeople').addEventListener('click', openPeople);
+  $('#gMenu').addEventListener('click', openMenu);
+  $('#gHostTake').addEventListener('click', takeHostFlow);
+  $('#gBack').addEventListener('click', e => press(e.currentTarget, () => act({ type: 'away', id: PID, mode: 'no' })));
+  /* スリープから戻ったら描き直す（止まっていたタイマーも組み直す） */
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && room) render(); });
   $('#switchBtn').addEventListener('click', async () => {
     if (!room) return;
     stuck = false; paintStuck();
