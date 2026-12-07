@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>running</title>
+</head>
+<body>
+<pre id="out"></pre>
+<pre id="list"></pre>
+<script src="mini-test.js"></script>
+<script src="../jinsei/content.js"></script>
+<script>
+'use strict';
+/* 人生道中すごろく：文言（jinsei/content.js）の検査と、全文言の一覧（ユーザー確認用の Markdown）。 */
+const { test, eq, ok } = MiniTest;
+const C = window.JinseiContent;
+
+const CH_ORDER = C.MODES[5];
+const PARTY_KINDS = ['kanpai', 'question', 'renai', 'duel', 'seeno'];
+const FX_KINDS = ['gain', 'pay', 'gainRoll', 'payRoll', 'skip', 'move', 'fromAll', 'toAll', 'salary', 'upkeep', 'payPct', 'marry', 'kid', 'pet'];
+const GAMES = ['janken', 'acchi', 'yubisuma', 'niramekko', 'shiritori', 'kokon', 'hayakuchi', 'number', 'quiz', 'other'];
+const FORBIDDEN = ['ものまね', 'モノマネ', 'ジェスチャー', '一気', 'イッキ', '人生ゲーム'];
+const DRINK_OK = '（何を飲んでもOK）';
+const len = t => Array.from(t).length;
+
+const squares = id => C.CHAPTERS[id].squares;
+const allSquares = () => CH_ORDER.flatMap(squares);
+const partyItems = () => PARTY_KINDS.flatMap(k => C.PARTY.kinds[k].items);
+const allTexts = () => allSquares().map(q => q.text).concat(partyItems().map(t => t.text));
+/* マス1つの金額（gainRoll/payRoll はルーレットの平均 5.5 をかける） */
+function amounts(q) {
+  return (q.fx || []).map(e =>
+    ['gain', 'pay', 'fromAll', 'toAll'].includes(e.k) ? e.amt :
+      ['gainRoll', 'payRoll'].includes(e.k) ? e.mul * 5.5 : null).filter(v => v != null);
+}
+function median(xs) {
+  const a = xs.slice().sort((x, y) => x - y), m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+test('各章のふつうのマスが30〜40種類', () => {
+  CH_ORDER.forEach(id => { const n = squares(id).length; ok(n >= 30 && n <= 40, id + ' ' + n); });
+});
+test('宴会のお題が合計150以上（乾杯・質問・恋愛・対決・せーので）', () => {
+  const n = partyItems().length;
+  ok(n >= 150, n);
+});
+test('id が全体で重複しない', () => {
+  const ids = allSquares().map(q => q.id).concat(partyItems().map(t => t.id), C.JOBS.map(j => j.id), C.HOUSES.map(h => h.id));
+  const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
+  eq(dup, []);
+});
+test('fx の k が Effect の種類だけ、tags が C.TAGS の中だけ', () => {
+  allSquares().forEach(q => {
+    ok(Array.isArray(q.fx) && q.fx.length > 0, q.id);
+    q.fx.forEach(e => ok(FX_KINDS.includes(e.k), q.id + ' ' + e.k));
+    (q.tags || []).forEach(t => ok(C.TAGS.includes(t), q.id + ' ' + t));
+  });
+});
+test('fx の数値が正しい形（amt・mul・n・pct が正の整数。move は ±1〜3）', () => {
+  allSquares().forEach(q => q.fx.forEach(e => {
+    if (['gain', 'pay', 'fromAll', 'toAll', 'upkeep'].includes(e.k)) ok(Number.isInteger(e.amt) && e.amt > 0, q.id);
+    if (['gainRoll', 'payRoll'].includes(e.k)) ok(Number.isInteger(e.mul) && e.mul > 0, q.id);
+    if (e.k === 'salary') ok(Number.isInteger(e.amt) && e.amt !== 0, q.id);
+    if (e.k === 'skip') ok(Number.isInteger(e.n) && e.n > 0, q.id);
+    if (e.k === 'move') ok(Number.isInteger(e.n) && e.n !== 0 && Math.abs(e.n) <= 3, q.id);
+    if (e.k === 'payPct') ok(Number.isInteger(e.pct) && e.pct > 0 && e.pct <= 50, q.id);
+  }));
+});
+test('禁止語がない: ものまね・モノマネ・ジェスチャー・一気・イッキ・人生ゲーム', () => {
+  const all = JSON.stringify(C);
+  FORBIDDEN.forEach(w => ok(all.indexOf(w) < 0, w));
+});
+test('「飲む」「飲め」を含む文は「（何を飲んでもOK）」も含む', () => {
+  allTexts().filter(t => /飲む|飲め/.test(t)).forEach(t => ok(t.indexOf(DRINK_OK) >= 0, t));
+  C.PARTY.kinds.kanpai.items.forEach(t => ok(t.text.indexOf(DRINK_OK) >= 0, t.text));
+});
+test('後半の章ほどお金の動きが大きい（章ごとの |amt| の中央値が 青春 ≤ しごと ≤ … ）', () => {
+  const med = CH_ORDER.map(id => median(squares(id).flatMap(amounts)));
+  for (let i = 1; i < med.length; i++) ok(med[i - 1] <= med[i], CH_ORDER.join(' ') + ' → ' + med.join(' '));
+});
+test('文言は60文字以内', () => {
+  allTexts().forEach(t => ok(len(t) <= C.LIMITS.topicMax, len(t) + ' ' + t));
+});
+test('分かれ道の道に出すマスが足りる（各章 risky・calm が8つ以上）', () => {
+  CH_ORDER.forEach(id => {
+    ['risky', 'calm'].forEach(m => { const n = squares(id).filter(q => q.mood === m).length; ok(n >= 8, id + ' ' + m + ' ' + n); });
+  });
+});
+test('対決の game は決まった種類だけ', () => {
+  C.PARTY.kinds.duel.items.forEach(t => ok(GAMES.includes(t.game), t.id + ' ' + t.game));
+});
+test('設計書 5.5 の文言の例が入っている', () => {
+  const texts = allSquares().map(q => q.text);
+  [
+    '筋トレに目覚めて毎日3時間。やりすぎて風邪をひく。治療費5万円、1回休み',
+    '文化祭で張り切りすぎて、実行委員長より目立ってしまう。人気者ボーナス＋10万円',
+    '飲み会で武勇伝を3時間語って、ハラスメント認定。慰謝料50万円を払う',
+    'リモート会議でカメラをつけたまま寝ていた。ボーナスが半分になる',
+    '飼い猫が家の主になる。給料日のたびに「猫への上納金」2万円',
+    'サウナ事業を始めたら、自分がととのいすぎて営業しない。−100万円',
+    '孫に流行りの言葉を使ったら、3年前の言葉だった。同情されておこづかい＋5万円'
+  ].forEach(ex => ok(texts.some(t => t.indexOf(ex) === 0), ex));
+});
+
+/* ===== 全文言の一覧（Markdown） ===== */
+const MOOD = { risky: '賭ける道', calm: '安全な道' };
+const TAG = { food: '食べ物', sick: '病気・ケガ', trouble: 'トラブル', harass: 'ハラスメント', sea: '海', remote: 'リモート' };
+function listMarkdown() {
+  const L = [];
+  L.push('## ふつうのマス', '');
+  CH_ORDER.forEach(id => {
+    const ch = C.CHAPTERS[id];
+    L.push('### ' + ch.title + '（' + ch.squares.length + '種類）', '',
+      '分かれ道：' + ch.branch.a.label + '（賭ける道）／' + ch.branch.b.label + '（安全な道）。門：' + ch.gate.text, '',
+      '| # | 文言 | 出る所 | タグ |', '|---|---|---|---|');
+    ch.squares.forEach((q, i) => L.push('| ' + (i + 1) + ' | ' + q.text + ' | ' + (MOOD[q.mood] || '本線') + ' | ' +
+      (q.tags || []).map(t => TAG[t] || t).join('・') + ' |'));
+    L.push('');
+  });
+  L.push('## 宴会マスのお題', '');
+  PARTY_KINDS.forEach(k => {
+    const K = C.PARTY.kinds[k];
+    L.push('### ' + K.label + '（' + K.items.length + '）', '');
+    K.items.forEach((t, i) => L.push((i + 1) + '. ' + t.text));
+    L.push('');
+  });
+  L.push('## 職業', '', '| 職業 | 給料 | 選べる人 | 特技 |', '|---|---|---|---|');
+  C.JOBS.forEach(j => L.push('| ' + j.name + ' | ' + j.salary + '万円 | ' + (j.tier === 'shugyo' ? '修行の道を通った人' : '誰でも') + ' | ' + j.skillText + ' |'));
+  L.push('', '## 家', '', '| 家 | 値段 |', '|---|---|');
+  C.HOUSES.forEach(h => L.push('| ' + h.name + ' | ' + h.price + '万円 |'));
+  return L.join('\n');
+}
+document.getElementById('list').textContent = listMarkdown();
+
+MiniTest.run();
+</script>
+</body>
+</html>
