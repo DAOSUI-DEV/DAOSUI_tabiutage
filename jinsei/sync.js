@@ -150,6 +150,8 @@
       get url() { return url; },
       /* url を省くと BROKERS を順に試す。つなぎ直す時は前の接続を閉じる */
       async connect(want) {
+        /* もう同じ所につながっている（部屋を作る時に先につないだ）なら、つなぎ直さない */
+        if (client && client.connected && (!want || want === url)) { onStat('up'); return; }   // 購読は subscribe() で済んでいる
         if (client) { const old = client; client = null; try { old.end(true); } catch (e) { /* もう閉じている */ } }
         const list = want ? [want] : BROKERS.map(b => b.url);
         let c = null, err = null;
@@ -284,7 +286,7 @@
     const sec = Sec();
     const tm = { hb: null, restore: null, replace: null, auto: null, stuck: null, retry: null };
     const cancel = k => { if (tm[k]) { tm[k](); tm[k] = null; } };
-    const lastSeen = {};
+    const lastSeen = {}, lastHi = {};   // lastSeen は何か届いた時刻、lastHi は「いるよ」が届いた時刻
     let state = null, closed = false, up = false, reported = '', fresh = false, announce = false, switching = false, peersKey = '';
     let rxChain = Promise.resolve();
 
@@ -375,7 +377,8 @@
       if (k !== peersKey) { peersKey = k; cb.onPeers(list); }
     }
     function markSeen(id) { lastSeen[id] = now(); emitPeers(); }
-    const sendHi = re => publish('ev', re ? { k: 'hi', f: pid, re: true } : { k: 'hi', f: pid });
+    /* how：'re' は返事、'new' はつないだ直後（開き直した・つなぎ直した。相手の顔ぶれを知らないので返事がほしい） */
+    const sendHi = how => publish('ev', how === 're' ? { k: 'hi', f: pid, re: true } : how === 'new' ? { k: 'hi', f: pid, n: true } : { k: 'hi', f: pid });
     /* まとめ役：待合室は幹事。ゲーム中は今の番の人から順に、つながっていて席を外していない最初の人 */
     function isCoordinator() {
       const s = state;
@@ -389,7 +392,7 @@
     }
 
     /* ===== 受け取る（1本の Promise チェーンで順番に） ===== */
-    const ng = (sub, why, wire) => cb.onLog({ dir: 'ng', sub, sum: NG_TEXT[why], wire: wire || '' });
+    const ng = (sub, why, wire) => cb.onLog({ dir: 'ng', sub, why, sum: NG_TEXT[why], wire: wire || '' });
     async function handle(topic, payload, retained) {
       if (closed) return;
       const prefix = sec.root + '/';
@@ -417,9 +420,11 @@
       if (typeof m.f !== 'string' || !m.f) return;
       if (sub === 'ev') {
         if (m.k !== 'hi') return;
-        const known = isOnline(m.f);
+        /* はじめて「いるよ」をくれた人・つないだ直後の人には返す（返事には返さない）。申し出が先に届いていても返す */
+        const known = lastHi[m.f] != null && now() - lastHi[m.f] < OFFLINE_MS;
+        lastHi[m.f] = now();
         markSeen(m.f);
-        if (!known && !m.re && up) sendHi(true);   // はじめて見た人には「いるよ」を返す（返事には返さない）
+        if ((!known || m.n) && !m.re && up) sendHi('re');
         return;
       }
       onUp(m);
@@ -457,8 +462,8 @@
         if (up) return;
         up = true; fresh = false;
         cancel('stuck');
-        sendHi(false);
-        if (!tm.hb) tm.hb = timers.every(HB_MS, () => { if (up) sendHi(false); emitPeers(); });
+        sendHi('new');
+        if (!tm.hb) tm.hb = timers.every(HB_MS, () => { if (up) sendHi(); emitPeers(); });
         if ((announce || switching) && state) publishState();   // 作ったばかりの部屋・移った先には、すぐ置く
         announce = false; switching = false;
         cancel('restore');
@@ -520,6 +525,7 @@
     return {
       get state() { return state; },
       get url() { return transport.url; },
+      get root() { return sec.root; },   // サーバーでの置き場所（通信ログに出す）
       write, request, isOnline, isCoordinator, switchBroker, close, idle
     };
   }

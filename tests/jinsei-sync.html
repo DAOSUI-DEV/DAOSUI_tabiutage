@@ -243,6 +243,30 @@ test('いるよ: 置き直された進行が届いても、書いた人をつな
   eq(roomOf('P3').isOnline('P1'), false, 'P1 のスマホは寝たまま');
 });
 
+test('いるよ: 申し出が先に届いても、はじめての「いるよ」には返事をする', async () => {
+  const w = await makeWorld();
+  const h = w.open('P1', { initial: lobby('P1') });
+  await w.settle();
+  const j = w.open('P2', { store: memStore({ [SAVE_KEY]: lobby('P1') }) });
+  j.request({ k: 'join', name: 'にこ' });   // 手元に状態があると、つながる前に申し出を出すことがある
+  await w.settle();
+  ok(h.isOnline('P2'), '幹事から見て P2 はつながっている');
+  ok(j.isOnline('P1'), 'P2 から見て幹事はつながっている');
+});
+
+test('いるよ: 開き直した人には、さっきまでいた人でも返事をする', async () => {
+  const w = await makeWorld();
+  const a = w.open('P1', { initial: joined(lobby('P1'), ['P2']) });
+  const b = w.open('P2');
+  await w.settle();
+  await w.clock.advance(5000, w);
+  await b.close();   // ページを開き直す（60秒たっていないので、P1 から見ればまだ「いる人」）
+  const b2 = w.open('P2');
+  await w.settle();
+  ok(a.isOnline('P2'), 'P1 から見て P2 はつながっている');
+  ok(b2.isOnline('P1'), '開き直した P2 から見て P1 もすぐつながっている');
+});
+
 test('isCoordinator: 待合室は幹事、ゲーム中は今の番から順に、つながっていて席を外していない最初の人', async () => {
   const { w, rs, ids, roomOf } = await threePlayers();
   eq(rs.map(r => r.isCoordinator()), [true, false, false], '待合室は幹事');

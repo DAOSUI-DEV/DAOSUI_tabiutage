@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1d2d5c">
+<title>人生道中すごろく</title>
+<link rel="stylesheet" href="fonts/dela.css">
+<style>
+/* 旅宴ゲーム 共通スタイル
+   旅館の夜：藍の浴衣 × 生ビールの金 × 木札。
+   レイアウト：上に細いヘッダー、中央にゲーム、下に親指で押せる大きな操作ボタン */
+:root{
+  --bg:#eef0f6;
+  --surface:#ffffff;
+  --surface-2:#e3e7f2;
+  --fg:#151c36;
+  --muted:#59627f;
+  --line:#c9cfe2;
+  --ai:#22356b;
+  --on-ai:#ffffff;
+  --gold:#e3a20d;
+  --gold-soft:#fbecc2;
+  --on-gold:#2b1d00;
+  --wood:#ead8b3;
+  --wood-edge:#c4a46c;
+  --on-wood:#2a2014;
+  --primary:#22356b;
+  --on-primary:#ffffff;
+  --good:#17804f;
+  --good-soft:#d9f2e5;
+  --bad:#c3352b;
+  --bad-soft:#fbe1de;
+  --head-bg:#1d2d5c;
+  --head-fg:#f3f5fb;
+  --scrim:rgba(13,20,48,.55);
+  --paper:#ffffff;
+  --shadow:0 1px 2px rgba(21,28,54,.08),0 8px 24px rgba(21,28,54,.08);
+  --f-display:"Dela Gothic One","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif;
+  --f-body:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1430;--surface:#162047;--surface-2:#1f2b5a;--fg:#eef1fb;--muted:#a2abc9;--line:#2e3c74;
+    --ai:#9db1f0;--on-ai:#0b1230;--gold:#f4bb2a;--gold-soft:#3b300f;--on-gold:#1f1500;
+    --wood:#3d3323;--wood-edge:#6a5534;--on-wood:#f4e7cc;--primary:#9db1f0;--on-primary:#0b1230;
+    --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
+    --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1430;--surface:#162047;--surface-2:#1f2b5a;--fg:#eef1fb;--muted:#a2abc9;--line:#2e3c74;
+  --ai:#9db1f0;--on-ai:#0b1230;--gold:#f4bb2a;--gold-soft:#3b300f;--on-gold:#1f1500;
+  --wood:#3d3323;--wood-edge:#6a5534;--on-wood:#f4e7cc;--primary:#9db1f0;--on-primary:#0b1230;
+  --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
+  --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.6;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--head-bg)}
+[hidden]{display:none!important}
+img{max-width:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* ヘッダー */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;display:flex;align-items:center;gap:8px;min-height:52px;background:var(--head-bg);color:var(--head-fg);padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));border-bottom:3px solid var(--gold)}
+.bar-title{flex:1;margin:0;font-family:var(--f-display);font-weight:400;font-size:19px;letter-spacing:.04em;line-height:1.2;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-back,.bar-btn{flex:0 0 auto;min-width:64px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:transparent;color:var(--head-fg);font-size:13px;text-decoration:none}
+.bar-back::before{content:"";width:8px;height:8px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:6px}
+
+/* 本体 */
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 40px}
+.screen{display:flex;flex-direction:column;gap:16px}
+.fill-app{height:100%;display:flex;flex-direction:column}
+.fill-app .wrap{flex:1;min-height:0;width:100%;display:flex;flex-direction:column}
+.fill-app .screen.fill{flex:1;min-height:0}
+
+.eyebrow{margin:0;font-size:12px;letter-spacing:.14em;color:var(--muted);font-weight:700}
+.h2{margin:0;font-family:var(--f-display);font-weight:400;font-size:24px;line-height:1.3;text-wrap:balance}
+.h3{margin:0;font-size:17px;font-weight:700;line-height:1.4}
+.lead{margin:0;color:var(--muted);font-size:15px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.center{text-align:center}
+.num{font-variant-numeric:tabular-nums}
+.stack{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row > *{min-width:0}
+.spacer{flex:1}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel-title{margin:0;font-size:14px;font-weight:700;color:var(--muted);letter-spacing:.06em}
+
+/* ボタン */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:700;font-size:16px;line-height:1.3;text-align:center;text-decoration:none;user-select:none;-webkit-user-select:none;transition:transform .08s ease,filter .15s ease}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.45;pointer-events:none}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.btn.gold{background:var(--gold);color:var(--on-gold);border-color:transparent}
+.btn.danger{background:var(--bad);color:#fff;border-color:transparent}
+.btn.ghost{background:transparent}
+.btn.big{width:100%;min-height:60px;font-size:18px;border-radius:16px}
+.btn.wide{width:100%}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px;border-radius:10px}
+.actions{display:flex;flex-direction:column;gap:10px}
+
+/* 入力 */
+.field{display:flex;flex-direction:column;gap:6px}
+.field > label,.label{font-size:14px;font-weight:700}
+.input,.textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:17px;line-height:1.5}
+.textarea{min-height:110px;resize:vertical;font-size:15px;word-break:break-all}
+.input:focus,.textarea:focus{border-color:var(--ai);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ai) 25%,transparent)}
+.hint{margin:0;font-size:13px;color:var(--muted)}
+
+/* セグメント */
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-height:42px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:15px;font-weight:700;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ai);border-color:var(--ai);color:var(--on-ai)}
+
+/* ピル・バッジ */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--surface-2);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.pill.gold{background:var(--gold);color:var(--on-gold)}
+.pill.warn{background:var(--bad);color:#fff}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--gold-soft);color:var(--fg);font-size:12px;font-weight:700}
+
+
+/* モーダル */
+.modal{position:fixed;inset:0;z-index:50;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom,0px))}
+.modal-card{width:100%;max-width:520px;max-height:85vh;overflow:auto;background:var(--surface);color:var(--fg);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;animation:rise .18s ease-out}
+.modal-msg{margin:0;font-size:17px;line-height:1.6;white-space:pre-wrap}
+.modal-actions{display:flex;gap:10px}
+.modal-actions .btn{flex:1}
+.rules h3{margin:8px 0 0;font-size:16px}
+.rules p,.rules ul,.rules ol{margin:0;font-size:15px}
+.rules ul,.rules ol{padding-left:1.3em}
+.rules li+li{margin-top:4px}
+@keyframes rise{from{transform:translateY(16px);opacity:.4}to{transform:none;opacity:1}}
+
+/* トースト */
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);z-index:60;max-width:calc(100% - 32px);padding:10px 16px;border-radius:12px;background:var(--fg);color:var(--bg);font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* コード表示 */
+.code-box{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.4;min-height:84px;max-height:140px;word-break:break-all}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+.m0{margin:0}
+.choice-big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:16px 18px;min-height:72px}
+.choice-big small{font-weight:500;font-size:13px;opacity:.85}
+.status{font-size:14px;font-weight:700;margin:0}
+.status.ng{color:var(--bad)}
+.notice{background:var(--gold-soft);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:0}
+.notice.alert{background:var(--bad-soft);border:1px solid var(--bad)}
+
+/* 部屋 */
+.room{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px;border-radius:var(--r);background:var(--head-bg);color:var(--head-fg)}
+.room small{font-size:12px;opacity:.8;letter-spacing:.1em}
+.room-code{font-family:var(--f-display);font-size:40px;letter-spacing:.16em;line-height:1.1}
+.members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.members li{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;background:var(--surface-2);font-weight:700;min-height:44px}
+.members li.me{background:var(--gold-soft)}
+.members .seat{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:1.6em}
+.members .nm{flex:1;min-width:0;word-break:break-all}
+.members .tag-host{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--ai);color:var(--on-ai)}
+.members .rdy{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--good);color:#fff}
+.members .rtt{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+.members .rtt.good{color:var(--good)}
+.members .rtt.bad{color:var(--bad)}
+.members .mini{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:14px;line-height:1;padding:0}
+
+.optrow{display:flex;flex-direction:column;gap:6px}
+.optrow .label{font-size:14px;font-weight:700}
+
+/* 結果 */
+.ranks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ranks li{display:grid;grid-template-columns:3em minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.ranks .pos{font-family:var(--f-display);font-size:18px;color:var(--muted)}
+.ranks .nm{font-weight:700;font-size:17px;word-break:break-all}
+.ranks .nm small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+.ranks .sc{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.ranks .plus{color:var(--good);font-size:13px;margin-left:4px}
+.ranks li.top{background:var(--gold);color:var(--on-gold);border-color:transparent}
+.ranks li.top .pos,.ranks li.top .nm small,.ranks li.top .plus{color:var(--on-gold)}
+.big-title{font-family:var(--f-display);font-size:30px;line-height:1.3;text-align:center;margin:0;word-break:break-all}
+
+/* 暗号化・通信ログ */
+.lk{width:1em;height:1em;vertical-align:-.12em;flex:0 0 auto}
+.lockpill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:inherit;font:inherit;font-size:13px;font-weight:700}
+.secure{background:var(--good-soft);border-color:transparent}
+.logv{gap:12px}
+.logv .secbox{padding:12px 14px;border-radius:12px;background:var(--good-soft)}
+.logv .secbox .on{font-weight:700;color:var(--good);display:flex;align-items:center;gap:6px}
+.logv .kv{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:8px 0 0;font-size:13px}
+.logv .kv dt{font-weight:700;color:var(--muted);font-size:12px;margin-top:6px}
+.logv .kv dd{margin:0;word-break:break-all}
+.logv .seg button{flex:1 1 0;min-width:0;padding:6px;font-size:13px}
+.rules .loglist{padding-left:0}
+.rules .loglist li+li{margin-top:0}
+.logv .mono,.logv .wire{font-family:ui-monospace,Menlo,monospace;font-size:11px;word-break:break-all;line-height:1.45}
+.logv .verdict{margin:0;padding:10px 12px;border-radius:12px;font-weight:700;font-size:14px}
+.logv .verdict.ok{background:var(--surface-2)}
+.logv .verdict.warn{background:var(--bad-soft);color:var(--bad)}
+.logv .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.logv .stats div{padding:8px;border-radius:12px;background:var(--surface-2);text-align:center;font-size:12px}
+.logv .stats b{display:block;font-size:20px}
+.logv h3{margin:4px 0 0;font-size:15px}
+.loglist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.loglist li{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:start;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px}
+.loglist .tm{color:var(--muted);font-variant-numeric:tabular-nums}
+.loglist .dir{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--surface)}
+.loglist li.tx .dir{background:var(--ai);color:var(--on-ai)}
+.loglist li.ng{background:var(--bad-soft)}
+.loglist li.ng .dir{background:var(--bad);color:#fff}
+.loglist .k{font-weight:700}
+.loglist.people li{grid-template-columns:auto minmax(0,1fr)}
+.netpill{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);z-index:45;padding:6px 14px;border-radius:999px;background:var(--bad);color:#fff;font-size:13px;font-weight:700;box-shadow:var(--shadow);max-width:calc(100% - 24px);text-align:center}
+
+/* ===== 人生道中すごろく ===== */
+.members li{min-height:52px}
+.members .nm small{font-weight:500;font-size:12px;color:var(--muted);margin-left:4px}
+.members .conn{flex:0 0 auto;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.members .conn.on{background:var(--good-soft);color:var(--good)}
+.members .conn.off{background:var(--surface);color:var(--muted);border:1px dashed var(--line)}
+.members .mini{width:48px;height:48px;font-size:18px}
+.seatlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.kv-list{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:15px}
+.kv-list dt{font-weight:700}
+.kv-list dd{margin:0;color:var(--muted)}
+.stuck{display:flex;flex-direction:column;gap:8px}
+.textlog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.textlog li{padding:6px 10px;border-radius:10px;background:var(--surface-2);word-break:break-all}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="bar-back" href="index.html">トップ</a>
+  <h1 class="bar-title">人生道中すごろく</h1>
+  <button class="bar-btn" id="helpBtn" type="button">遊び方</button>
+</header>
+<div class="netpill" id="netPill" role="status" hidden>通信が切れた。つなぎ直してるよ…</div>
+
+<main class="wrap">
+  <div class="notice alert stuck" id="stuckBox" role="alert" hidden>
+    <p class="m0">中継サーバーに3分つながっていない。みんなで声をかけ合って、全員このボタンを押してね。</p>
+    <button class="btn primary" id="switchBtn" type="button">別の中継サーバーに移る</button>
+  </div>
+
+  <!-- はじめ -->
+  <section id="sHome" class="screen">
+    <div class="stack">
+      <p class="eyebrow">2〜10人・全員が自分のスマホで・ネット必要</p>
+      <h2 class="h2">旅先の宴会で、人生をすごろくで歩く</h2>
+      <p class="lead">青春・しごと・家族…と章を進んで、最後のお金がいちばん多い人の勝ち。止まったマスで笑って、宴会マスでは全員でお題に答える。ゴールした人は「天の声」になって、お題を出したり判定したりできるよ。</p>
+    </div>
+    <p class="notice alert" id="frameNotice" hidden>claude.ai の中では通信ができないから遊べないよ。ゲームのURLを Safari で開いてね。</p>
+    <div id="resumeBox" class="panel" hidden>
+      <p class="m0" id="resumeText"></p>
+      <button class="btn primary" id="resumeBtn" type="button">さっきの部屋にもどる</button>
+    </div>
+    <div class="actions">
+      <button class="btn big gold choice-big" id="goCreate" type="button">部屋を作る<small>幹事が1人だけ。部屋のリンクをLINEで送る</small></button>
+      <button class="btn big primary choice-big" id="goJoin" type="button">部屋に入る<small>幹事から届いたリンクで入る</small></button>
+    </div>
+    <div class="panel">
+      <p class="panel-title">目安の時間と章</p>
+      <dl class="kv-list" id="homeModes"></dl>
+      <p class="hint m0">時間で打ち切らずに、全員がゴールするまで遊ぶ。人数が少ないと早く終わる。</p>
+    </div>
+  </section>
+
+  <!-- 部屋を作る -->
+  <section id="sCreate" class="screen" hidden>
+    <div class="stack"><p class="eyebrow">幹事</p><h2 class="h2">部屋を作る</h2></div>
+    <div class="field"><label for="cName">あなたの名前</label><input id="cName" class="input" maxlength="10" autocomplete="off" placeholder="あだ名でOK（本名は入れなくていい）"></div>
+    <button class="btn big gold" id="createBtn" type="button">部屋を作る</button>
+    <p class="status" id="createStatus" role="status"></p>
+    <button class="btn wide ghost" type="button" data-home>はじめの画面へ</button>
+  </section>
+
+  <!-- 部屋に入る -->
+  <section id="sJoin" class="screen" hidden>
+    <div class="stack"><p class="eyebrow">参加</p><h2 class="h2">部屋に入る</h2></div>
+    <div class="panel secure" id="jRoomBox" hidden>
+      <p class="m0">部屋 <b class="num" id="jRoom">-----</b> に入るよ</p>
+      <p class="m0 small"><svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg> 鍵はリンクに入ってた。この部屋のやりとりは全部暗号化される。</p>
+    </div>
+    <div class="field" id="jLinkField"><label for="jLink">幹事から届いたリンク</label>
+      <textarea id="jLink" class="textarea" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="LINEのメッセージを長押し →「コピー」→ ここに貼り付け"></textarea>
+      <p class="hint">部屋の番号だけでは入れないよ（鍵がリンクの中にあるから）。</p>
+    </div>
+    <div class="field"><label for="jName">あなたの名前</label><input id="jName" class="input" maxlength="10" autocomplete="off" placeholder="あだ名でOK（本名は入れなくていい）"></div>
+    <button class="btn big primary" id="joinBtn" type="button">入る</button>
+    <button class="btn wide ghost" type="button" data-home>はじめの画面へ</button>
+  </section>
+
+  <!-- 部屋をさがしている -->
+  <section id="sWait" class="screen" hidden>
+    <div class="stack"><p class="eyebrow">部屋 <span class="num" id="wCode">-----</span></p><h2 class="h2">部屋をさがしてるよ</h2></div>
+    <p class="status" id="wStatus" role="status">つないでるよ…</p>
+    <button class="btn wide ghost" type="button" id="wCancel">やめて、はじめの画面へ</button>
+  </section>
+
+  <!-- 席をえらぶ（ゲーム中に入った時） -->
+  <section id="sSeat" class="screen" hidden>
+    <div class="stack"><p class="eyebrow">部屋 <span class="num" id="seatCode">-----</span>・ゲーム中</p><h2 class="h2">自分の席をえらぶ</h2>
+      <p class="lead">スマホを変えた・データが消えた時は、今つながっていない席から自分の名前を押してね。</p></div>
+    <ul class="seatlist" id="seatList"></ul>
+    <p class="hint m0" id="seatEmpty" hidden>今つながっていない席はないよ。</p>
+    <div class="panel">
+      <p class="panel-title">はじめて入る人</p>
+      <p class="m0 small">いちばん後ろの人と同じマスから、いちばんお金が少ない人と同じお金で始まるよ。</p>
+      <button class="btn primary wide" id="seatNew" type="button">途中から参加する</button>
+      <p class="status" id="seatNote" role="status"></p>
+    </div>
+    <button class="btn wide ghost" type="button" id="seatCancel">やめて、はじめの画面へ</button>
+  </section>
+
+  <!-- 待合室 -->
+  <section id="sLobby" class="screen" hidden>
+    <div class="room"><small>部屋の番号</small><span class="room-code" id="lCode">-----</span>
+      <button class="lockpill js-log" type="button"><svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>暗号化中 ・ 通信ログを見る</button></div>
+    <div class="notice" id="lJoining" hidden>
+      <p class="m0" id="lJoinText" role="status"></p>
+      <button class="btn sm" id="lJoinRetry" type="button" hidden>もう一度申し出る</button>
+    </div>
+    <div class="panel" id="lShare">
+      <p class="panel-title">みんなを呼ぶ</p>
+      <p class="m0 small">このリンクをLINEのグループに送ってね。タップすると、そのままこの部屋に入れる。<b>リンクには部屋の鍵が入ってる</b>から、グループの外には出さないでね。</p>
+      <textarea class="textarea code-box" id="lLink" readonly aria-label="部屋のリンク"></textarea>
+      <div class="row"><button class="btn primary" id="lShareBtn" type="button">LINEなどで送る</button><button class="btn" id="lCopyBtn" type="button">コピー</button></div>
+    </div>
+    <div class="panel">
+      <p class="panel-title m0" id="lCount">集まった人</p>
+      <ul class="members" id="lMembers"></ul>
+      <p class="hint m0">順番はゲームを始める時にくじで決まる。「つながってない」人も、リンクを開けばすぐ戻れる。</p>
+    </div>
+    <div class="panel" id="lSettings">
+      <p class="panel-title" id="lSetTitle">遊び方の設定</p>
+      <div class="optrow"><span class="label" id="lModeLabel">目安の時間</span><div class="seg" role="group" aria-labelledby="lModeLabel" id="lMode"></div><p class="hint m0" id="lModeHint"></p></div>
+      <div class="optrow"><span class="label" id="lRenaiLabel">恋愛のお題</span><div class="seg" role="group" aria-labelledby="lRenaiLabel" id="lRenai"></div><p class="hint m0">答えたくない時は、オンでもお金を払ってパスできる。</p></div>
+      <div class="field" id="lCustomField">
+        <label for="lCustom">この会だけのお題（1行に1つ・60文字・30個まで）</label>
+        <textarea id="lCustom" class="textarea" rows="4" placeholder="例：今日いちばん笑った話をする"></textarea>
+        <div class="row"><button class="btn" id="lCustomSave" type="button">お題を保存</button><span class="hint" id="lCustomCount" aria-live="polite"></span></div>
+      </div>
+      <p class="m0" id="lCustomView" hidden></p>
+      <p class="notice" id="lEstimate"></p>
+    </div>
+    <button class="btn big gold" id="startBtn" type="button" hidden>始める</button>
+    <p class="notice" id="lWait" hidden>幹事が始めるのを待ってね。画面は消えても大丈夫（開き直せば同じ席に戻れる）。</p>
+    <button class="btn wide ghost" id="leaveBtn" type="button" hidden>部屋を出る</button>
+  </section>
+
+  <!-- ゲーム中（画面は次の作業で作る） -->
+  <section id="sGame" class="screen" hidden>
+    <div class="stack"><p class="eyebrow">部屋 <span class="num" id="gCode">-----</span></p><h2 class="h2">ゲーム中</h2><p class="lead" id="gNow" role="status"></p></div>
+    <ul class="textlog" id="gLog" aria-live="polite"></ul>
+  </section>
+
+  <!-- 結果（画面は次の作業で作る） -->
+  <section id="sResult" class="screen" hidden>
+    <div class="stack center"><p class="eyebrow">結果</p><p class="big-title">全員の清算が終わった！</p></div>
+    <button class="btn wide ghost" type="button" data-home>はじめの画面へ</button>
+  </section>
+</main>
+
+<script>
+/* 旅宴ゲーム 共通スクリプト（ネット不要で動く部品だけ） */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k === 'style') e.style.cssText = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+
+/* 端末内の保存（使えない環境でも落ちない） */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+
+function randomId(len = 6) {
+  const cs = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  const buf = new Uint32Array(len);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(buf) : buf.forEach((_, i) => buf[i] = Math.random() * 1e9);
+  for (let i = 0; i < len; i++) s += cs[buf[i] % cs.length];
+  return s;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* 画面の切り替え */
+function show(id) {
+  const was = $$('.screen').find(s => !s.hidden);
+  $$('.screen').forEach(s => { s.hidden = s.id !== id; });
+  if (!was || was.id !== id) window.scrollTo(0, 0);   // 同じ画面の描き直しではスクロールを戻さない
+}
+
+/* トースト・確認ダイアログ（ブラウザの confirm は使わない） */
+function toast(msg, ms = 2200) {
+  let t = $('#toast');
+  if (!t) { t = h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+function ask(msg, opt = {}) {
+  const { ok = 'OK', cancel = 'やめる', danger = false } = opt;
+  return new Promise(res => {
+    const prev = document.activeElement;
+    const close = v => { dlg.remove(); if (prev && prev.focus) prev.focus(); res(v); };
+    const okBtn = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok);
+    const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === dlg && cancel) close(false); } },
+      h('div', { class: 'modal-card' },
+        h('p', { class: 'modal-msg' }, msg),
+        h('div', { class: 'modal-actions' }, cancel ? h('button', { class: 'btn', onclick: () => close(false) }, cancel) : null, okBtn)));
+    document.body.append(dlg);
+    okBtn.focus();
+  });
+}
+function sheet(title, bodyNode) {
+  const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onclick: e => { if (e.target === dlg) dlg.remove(); } },
+    h('div', { class: 'modal-card rules' },
+      h('h2', { class: 'h2' }, title),
+      bodyNode,
+      h('button', { class: 'btn primary wide', onclick: () => dlg.remove() }, 'とじる')));
+  document.body.append(dlg);
+  $('button', dlg).focus();
+}
+
+/* コピー・共有 */
+async function copyText(text, fallbackEl) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('コピーした！LINEに貼りつけて送ってね');
+    return true;
+  } catch (e) {
+    if (fallbackEl) { fallbackEl.focus(); fallbackEl.select(); try { fallbackEl.setSelectionRange(0, text.length); } catch (_) {} }
+    toast('自動でコピーできなかったから、文字を長押しして「コピー」してね', 3600);
+    return false;
+  }
+}
+async function shareText(text, fallbackEl) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return true; }
+    catch (e) { if (e && e.name === 'AbortError') return false; }
+  }
+  return copyText(text, fallbackEl);
+}
+
+/* 効果音（最初のタップ後に鳴る） */
+const Sound = (() => {
+  let ctx = null;
+  let on = store.get('tabi.sound', true);
+  function ac() {
+    if (!on) return null;
+    if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { ctx = new C(); } catch (e) { return null; } }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur = 0.12, type = 'sine', vol = 0.2, when = 0) {
+    const c = ac(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    const t = c.currentTime + when;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(c.destination);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  function noise(dur = 0.3, vol = 0.2, freq = 1000, when = 0) {
+    const c = ac(); if (!c) return;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+    const g = c.createGain(); g.gain.value = vol;
+    src.connect(f).connect(g).connect(c.destination);
+    src.start(c.currentTime + when);
+  }
+  return {
+    get on() { return on; },
+    set on(v) { on = !!v; store.set('tabi.sound', on); },
+    unlock() { ac(); },
+    tone, noise,
+    tick() { tone(880, 0.05, 'square', 0.05); },
+    pop() { tone(660, 0.07, 'triangle', 0.12); },
+    ding() { tone(988, 0.14, 'sine', 0.2); tone(1319, 0.28, 'sine', 0.16, 0.11); },
+    buzz() { tone(150, 0.4, 'sawtooth', 0.12); },
+    splash() { noise(0.28, 0.22, 800); },
+    fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.18, 'triangle', 0.18, i * 0.12)); },
+    drum(n = 18) { for (let i = 0; i < n; i++) noise(0.06, 0.08 + i * 0.008, 180 + i * 6, i * 0.07); }
+  };
+})();
+document.addEventListener('pointerdown', () => Sound.unlock(), { once: true });
+
+/* ゲーム単体で開いた時用：オフライン対応（GitHub Pages などで有効、使えない環境では何もしない） */
+try {
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude\.ai|claudeusercontent|anthropic/.test(location.hostname)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+} catch (e) {}
+</script>
+<script src="mqtt.min.js"></script>
+<script src="jinsei/content.js"></script>
+<script src="jinsei/rules.js"></script>
+<script src="jinsei/sync.js"></script>
+<script>
+'use strict';
+/* ===== 人生道中すごろく：画面と進行 =====
+  ルールは jinsei/rules.js（R）、文言は jinsei/content.js（C）、通信は jinsei/sync.js（J）。
+  画面はいつも「今の状態（S）」から描くだけ。開き直しても同じ画面になる。 */
+const C = window.JinseiContent, R = window.JinseiRules, J = window.JinseiSync;
+const params = new URLSearchParams(location.search);
+const NET = params.get('net') === 'local' ? 'local' : 'mqtt';   // ?net=local は同じブラウザのタブ同士（テスト用）
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const MAX_PLAYERS = 10;
+const MODE_LIST = [1, 2, 3, 5];
+const ME_KEY = 'tabi.jinsei.me', SESSION_KEY = 'tabi.jinsei.session';
+const SESSION_TTL_MS = 24 * 3600 * 1000;   // これより前に入っていた部屋は「さっきの部屋」に出さない
+const FIND_MS = 6000;                       // 部屋の状態が届くのを待つ時間。過ぎたら次の中継サーバーを見る
+const JOIN_RETRY_MS = 4000, JOIN_TRIES = 5; // 参加の申し出をくり返す間隔と回数
+const LOCK_SVG = '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
+const clipText = (v, n) => Array.from(String(v == null ? '' : v).trim()).slice(0, n).join('').trim();
+const clipName = v => clipText(v, C.LIMITS.nameMax);
+const net = (on, text) => { const p = $('#netPill'); if (text) p.textContent = text; p.hidden = !on; };
+const cryptoOk = () => !!(window.crypto && crypto.subtle && window.TextEncoder);
+
+/* 名前は tabi.jinsei.me。初めてなら、ほかのゲームで入れた名前を借りる（設計書 7.3） */
+const me = { name: (() => {
+  const own = store.get(ME_KEY, null);
+  if (own && typeof own.name === 'string') return clipName(own.name);
+  const lent = [store.get('tabi.party.me', null), store.get('tabi.hayaate.me', null)].map(x => (x && typeof x.name === 'string' ? clipName(x.name) : '')).find(Boolean);
+  return lent || '';
+})() };
+const saveMe = () => store.set(ME_KEY, { name: me.name });
+/* 入っている部屋と席。?net=local（同じブラウザのタブ同士で遊ぶテスト）の時だけタブごとに覚える */
+const seatStore = NET !== 'local' ? store : {
+  get(k, d) { try { const v = sessionStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* 使えない環境 */ } }
+};
+
+let room = null, S = null, CODE = '', KEY = '', PID = '';
+let wasIn = false, stuck = false, findTimer = 0, joinTimer = 0, joinTries = 0, joinState = 'idle';
+
+/* ===== 通信ログ（このスマホのメモリの中だけ。party.html の Log を写した） ===== */
+const hhmmss = t => new Date(t).toTimeString().slice(0, 8);
+const wirePreview = w => !w ? '（中身なし：サーバーの保存分を消す合図）' : w.length > 72 ? w.slice(0, 72) + '…（全部で' + w.length + '文字）' : w;
+const KIND = { state: '進行', ev: 'みんなへ', up: '申し出', '?': '不明' };
+const Log = {
+  list: [], st: { tx: 0, txB: 0, rx: 0, rxB: 0, bad: 0, dup: 0, old: 0, rule: 0, room: 0, hi: 0 }, view: null, mode: 'plain', timer: 0, warned: false,
+  add(e) {
+    const len = (e.wire || '').length;
+    if (e.dir === 'tx') { this.st.tx++; this.st.txB += len; }
+    else if (e.dir === 'rx') { this.st.rx++; this.st.rxB += len; }
+    else {
+      this.st[e.why] = (this.st[e.why] || 0) + 1;
+      if (e.why === 'bad' && !this.warned) { this.warned = true; toast('読めないメッセージが届いたから無視したよ。くわしくは通信ログで', 3500); }
+    }
+    if (e.quiet) { this.st.hi++; return this.refresh(); }
+    const at = Date.now(), last = this.list[0], wire = wirePreview(e.wire);
+    if (last && last.k === e.sub && last.dir === e.dir && last.sum === e.sum && at - last.at < 4000) { last.n++; last.at = at; last.wire = wire; }
+    else { this.list.unshift({ at, dir: e.dir, k: e.sub, sum: e.sum, wire, n: 1 }); if (this.list.length > 300) this.list.pop(); }
+    this.refresh();
+  },
+  clear() { this.list = []; Object.keys(this.st).forEach(k => { this.st[k] = 0; }); this.refresh(); },
+  refresh() {
+    if (!this.view || !this.view.isConnected) { this.view = null; return; }
+    if (!this.timer) this.timer = setTimeout(() => { this.timer = 0; renderLog(); }, 500);
+  }
+};
+function openLog() {
+  if (!room) { toast('部屋に入ると見られるよ'); return; }
+  const body = h('div', { class: 'stack logv' });
+  sheet('通信ログ', body);
+  Log.view = body; renderLog();
+}
+function renderLog() {
+  const v = Log.view;
+  if (!v || !v.isConnected) { Log.view = null; return; }
+  const st = Log.st, kb = n => (n / 1024).toFixed(1) + 'KB', ng = st.bad + st.dup + st.old + st.rule + st.room;
+  const url = room ? room.url : '';
+  const host = NET === 'local' ? 'このブラウザの中だけ（テスト用）' : ((url.match(/^wss?:\/\/([^/:]+)/) || [])[1] || url) + '（無料の公開サーバー）';
+  v.textContent = '';
+  const modeBtn = (val, label) => h('button', { type: 'button', 'aria-pressed': String(Log.mode === val), onclick: () => { Log.mode = val; renderLog(); } }, label);
+  const list = h('ul', { class: 'loglist' });
+  Log.list.slice(0, 120).forEach(e => list.append(h('li', { class: e.dir },
+    h('span', { class: 'tm' }, hhmmss(e.at)),
+    h('span', { class: 'dir' }, e.dir === 'tx' ? '送信' : e.dir === 'rx' ? '受信' : 'はじいた'),
+    h('div', {}, h('div', { class: 'k' }, (KIND[e.k] || '不明') + (e.n > 1 ? ' ×' + e.n : '')),
+      Log.mode === 'wire' ? h('div', { class: 'wire' }, e.wire) : h('div', {}, e.sum)))));
+  v.append(
+    h('div', { class: 'secbox' },
+      h('p', { class: 'm0 on', html: LOCK_SVG + ' 暗号化：オン（AES-GCM 256bit）' }),
+      h('dl', { class: 'kv' },
+        h('dt', {}, '鍵の場所'), h('dd', {}, 'このスマホと、部屋のリンクの「#」より後ろだけ。サーバーにもGitHubにも送ってない'),
+        h('dt', {}, '中継サーバー'), h('dd', {}, host),
+        h('dt', {}, 'サーバーでの置き場所'), h('dd', { class: 'mono' }, (room ? room.root : '') + '/…（鍵から作った、意味のない名前）'),
+        h('dt', {}, 'サーバーに見える物'), h('dd', {}, '意味のない文字の並び・大きさ・時刻・接続元のIPアドレス'))),
+    h('p', { class: 'verdict ' + (st.bad ? 'warn' : 'ok') }, st.bad
+      ? '⚠ 開けないメッセージを ' + st.bad + '件はじいた。部屋の外からの書き込みかも。鍵がないと中身は作れないから、ゲームには影響してないよ'
+      : '部屋の外からの書き込み：なし'),
+    h('div', { class: 'stats' },
+      h('div', {}, h('b', {}, st.tx), '送った（' + kb(st.txB) + '）'),
+      h('div', {}, h('b', {}, st.rx), '受け取った（' + kb(st.rxB) + '）'),
+      h('div', {}, h('b', {}, ng), 'はじいた')),
+    h('p', { class: 'hint m0' }, 'はじいた内訳：開けない ' + st.bad + '・重複 ' + st.dup + '・古い ' + st.old + '・決まりに合わない ' + (st.rule + st.room) + '　／　「いるよ」の合図 ' + st.hi + '件（多いので一覧には出さない）'),
+    h('h3', {}, '通信の記録（新しい順）'),
+    h('div', { class: 'seg' }, modeBtn('plain', 'スマホの中の中身'), modeBtn('wire', 'サーバーから見える形')),
+    h('p', { class: 'hint m0' }, Log.mode === 'wire' ? 'サーバーや、のぞき見した人にはこう見える。鍵がないと意味のない文字の並び。' : '自分のスマホで鍵を使って開けた中身。'),
+    Log.list.length ? list : h('p', { class: 'empty m0' }, 'まだ記録がないよ'),
+    h('p', { class: 'hint m0' }, 'この記録はこのスマホのメモリの中だけにある。どこにも送らないし、ページを閉じると消える。'),
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: () => Log.clear() }, '記録を消す'));
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.js-log')) openLog(); });
+
+/* ===== 部屋の出入り ===== */
+/* 部屋の番号は「4文字＋最初につないだ中継サーバーの1文字」（party と同じ形） */
+const brokerOf = code => J.BROKERS.find(b => b.id.toUpperCase() === String(code || '')[4]) || null;
+const parseRoomLink = text => {
+  const m = String(text || '').match(/(?:#|^|\s)([A-Za-z0-9]{5})\.([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/);
+  return m ? { code: m[1].toUpperCase(), key: m[2] } : null;
+};
+function roomLink() {
+  const q = new URLSearchParams({ openExternalBrowser: '1' });
+  if (NET === 'local') q.set('net', 'local');
+  if (params.get('broker')) q.set('broker', params.get('broker'));
+  return location.origin + location.pathname + '?' + q.toString() + '#' + CODE + '.' + KEY;
+}
+function loadSession() {
+  const s = seatStore.get(SESSION_KEY, null);
+  const ok = s && typeof s.code === 'string' && typeof s.key === 'string' && typeof s.pid === 'string' && Date.now() - (s.at || 0) < SESSION_TTL_MS;
+  if (!ok) { seatStore.del(SESSION_KEY); return null; }
+  return s;
+}
+function saveSession() { if (room) seatStore.set(SESSION_KEY, { code: CODE, key: KEY, pid: PID, broker: room.url || '', at: Date.now() }); }
+function startRoom(o) {
+  stopRoom();
+  CODE = o.code; KEY = o.key; PID = o.pid; wasIn = false; joinState = 'idle'; joinTries = 0;
+  const r = J.Room({
+    transport: o.transport || J.makeTransport(NET, o.code), key: o.key, code: o.code, pid: o.pid, R, C, url: o.url, initial: o.initial,
+    onState: s => { if (room === r) onState(s); },
+    onPeers: () => { if (room === r && S) render(); },
+    onRequest: () => {},
+    onStatus: k => { if (room === r) onStatus(k); },
+    onLog: e => { if (room === r) Log.add(e); }
+  });
+  room = r;
+  saveSession();
+}
+function stopRoom() {
+  clearTimeout(findTimer); clearTimeout(joinTimer); findTimer = 0; joinTimer = 0;
+  if (room) { const r = room; room = null; r.close().catch(() => {}); }
+  S = null; stuck = false; paintStuck(); net(false);
+}
+function forgetRoom() { seatStore.del(SESSION_KEY); stopRoom(); }
+
+async function createRoom() {
+  const name = clipName($('#cName').value);
+  if (!name) { toast('名前を入れてね'); $('#cName').focus(); return; }
+  const st = $('#createStatus');
+  if (!cryptoOk()) { st.className = 'status ng'; st.textContent = 'このブラウザでは暗号化が使えない。Safariを最新にしてね'; return; }
+  me.name = name; saveMe();
+  st.className = 'status'; st.textContent = 'つないでるよ…';
+  $('#createBtn').disabled = true;
+  let code, transport = null, url;
+  if (NET === 'local') { code = randomId(4) + J.BROKERS[0].id.toUpperCase(); transport = J.makeTransport('local', code); }
+  else {
+    /* 中継サーバーを順に試して、つながった所の1文字を部屋の番号に入れる */
+    transport = J.makeTransport('mqtt');
+    try { await transport.connect(); } catch (e) { transport = null; }
+    const b = transport && J.BROKERS.find(x => x.url === transport.url);
+    if (!b) { $('#createBtn').disabled = false; st.className = 'status ng'; st.textContent = 'つながらなかった。電波を確認してもう一度ためしてね'; return; }
+    code = randomId(4) + b.id.toUpperCase(); url = b.url;
+  }
+  $('#createBtn').disabled = false; st.textContent = '';
+  const pid = randomId(8);
+  startRoom({ code, key: J.newKey(), pid, url, transport, initial: R.newState({ code, seed: randomId(12), hostId: pid, hostName: me.name }, C) });
+  Sound.fanfare();
+}
+function openJoin(target) {
+  joinTarget = target;
+  $('#jRoomBox').hidden = !target; $('#jLinkField').hidden = !!target;
+  if (target) $('#jRoom').textContent = target.code;
+  $('#jLink').value = ''; $('#jName').value = me.name;
+  show('sJoin');
+}
+let joinTarget = null;
+function joinRoom(target, name) {
+  if (!cryptoOk()) { toast('このブラウザでは暗号化が使えない。Safariを最新にしてね', 3500); return; }
+  const b = brokerOf(target.code);
+  if (!b && NET !== 'local') { toast('リンクがちがうみたい。幹事にもう一度送ってもらってね', 3500); return; }
+  me.name = clipName(name); saveMe();
+  const ses = loadSession();
+  const pid = ses && ses.code === target.code && ses.key === target.key ? ses.pid : randomId(8);   // 同じスマホなら同じ席
+  startRoom({ code: target.code, key: target.key, pid, url: b ? b.url : undefined });
+  waitForState();
+  Sound.pop();
+}
+function resume(ses) {
+  ses = ses || loadSession();
+  if (!ses) { home(); return; }
+  const b = J.BROKERS.find(x => x.url === ses.broker) || brokerOf(ses.code);
+  startRoom({ code: ses.code, key: ses.key, pid: ses.pid, url: b ? b.url : undefined });
+  waitForState();
+}
+/* 状態が届くまで待つ。リンクの中継サーバーで来なければ、BROKERS の順にほかも見る（サーバーを移った部屋に入れるように） */
+function waitForState() {
+  const r = room;
+  $('#wCode').textContent = CODE;
+  $('#wStatus').className = 'status'; $('#wStatus').textContent = 'つないでるよ…';
+  if (!r.state) show('sWait');
+  let tries = 0;
+  const check = async () => {
+    if (room !== r || r.state) return;
+    if (NET !== 'local' && tries < J.BROKERS.length - 1) {
+      tries++;
+      $('#wStatus').textContent = '部屋をさがしてるよ…（ほかの中継サーバーも見てる ' + (tries + 1) + '/' + J.BROKERS.length + '）';
+      await r.switchBroker();
+      if (room === r) { saveSession(); findTimer = setTimeout(check, FIND_MS); }
+      return;
+    }
+    $('#wStatus').className = 'status ng';
+    $('#wStatus').textContent = '部屋が見つからない。リンクが最新か、幹事のスマホがつながっているか確かめてね（12時間たった部屋は消えている）';
+  };
+  findTimer = setTimeout(check, FIND_MS);
+}
+/* 参加の申し出：まとめ役（待合室は幹事）が名簿に入れてくれる。入るまでくり返す */
+function requestJoin() {
+  if (joinState === 'asking') return;
+  joinState = 'asking'; joinTries = 0;
+  const send = () => {
+    joinTimer = 0;
+    if (!room || !S || S.players[PID] || joinState !== 'asking') return;
+    if (Object.keys(S.players).length >= MAX_PLAYERS) { joinState = 'full'; render(); return; }
+    if (joinTries++ >= JOIN_TRIES) { joinState = 'failed'; render(); return; }
+    room.request({ k: 'join', name: me.name });
+    joinTimer = setTimeout(send, JOIN_RETRY_MS);
+  };
+  send();
+}
+function onState(s) {
+  S = s;
+  clearTimeout(findTimer); findTimer = 0;
+  saveSession();
+  if (S.players[PID]) { wasIn = true; joinState = 'idle'; clearTimeout(joinTimer); joinTimer = 0; }
+  else if (wasIn) { toast('幹事が部屋から外したよ', 3500); forgetRoom(); home(); return; }
+  else if (S.phase === 'lobby' && joinState === 'idle') requestJoin();
+  render();
+}
+function onStatus(k) {
+  if (k === 'up') { stuck = false; paintStuck(); net(false); saveSession(); }
+  else if (k === 'down') net(true, '通信が切れた。つなぎ直してるよ…');
+  else if (k === 'stuck') { stuck = true; paintStuck(); }
+  else if (k === 'clash') { toast('ほかの人と同時だった。もう一度押してね', 3000); Sound.buzz(); }
+}
+function paintStuck() { $('#stuckBox').hidden = !(stuck && room); }
+/* 自分の操作を書く。書けなかったら知らせる */
+async function act(a) {
+  if (!room || !S) return false;
+  const ok = await room.write(Object.assign({ by: PID }, a));
+  if (!ok) toast('今はできないみたい。少し待ってからもう一度押してね', 3000);
+  return ok;
+}
+
+/* ===== 画面を描く ===== */
+function render() {
+  if (!S || !room) return;
+  const inRoom = !!S.players[PID];
+  if (S.phase === 'lobby') { show('sLobby'); renderLobby(); }
+  else if (S.phase === 'play') { if (inRoom) { show('sGame'); renderGame(); } else { show('sSeat'); renderSeat(); } }
+  else { show('sResult'); }
+}
+const chaptersOf = mode => C.MODES[mode].map(id => C.CHAPTERS[id].title).join(' → ');
+const fmtMin = min => { const m = Math.max(5, Math.round(min / 5) * 5); return m >= 60 ? Math.floor(m / 60) + '時間' + (m % 60 ? (m % 60) + '分' : '') : m + '分'; };
+let estMemo = { key: '', text: '' };
+function estimateText() {
+  const n = Object.keys(S.players).length, calc = Math.max(2, n), key = S.room.seed + '|' + S.room.mode + '|' + calc;
+  if (estMemo.key !== key) {
+    const board = R.buildBoard(S.room.seed, S.room.mode, calc, C);
+    estMemo = { key, text: '盤はゴールまで' + board.dist[0] + 'マス、およそ' + fmtMin(R.estimateMinutes(board, calc, C)) };
+  }
+  return (n < 2 ? '2人なら' : 'この人数（' + n + '人）だと') + estMemo.text + '。';
+}
+function renderLobby() {
+  const isHost = S.room.hostId === PID, inRoom = !!S.players[PID];
+  $('#lCode').textContent = CODE;
+  $('#lLink').value = roomLink();
+  renderJoining(inRoom);
+  renderMembers(isHost);
+  renderSettings(isHost);
+  $('#lEstimate').textContent = estimateText();
+  const n = Object.keys(S.players).length;
+  $('#startBtn').hidden = !isHost;
+  $('#startBtn').disabled = n < 2;
+  $('#startBtn').textContent = n < 2 ? 'あと1人以上そろったら始められる' : 'この' + n + '人で始める';
+  $('#lWait').hidden = isHost || !inRoom;
+  $('#leaveBtn').hidden = isHost || !inRoom;
+}
+function renderJoining(inRoom) {
+  $('#lJoining').hidden = inRoom;
+  if (inRoom) return;
+  const text = {
+    asking: '参加の申し出をしたよ。幹事のスマホが名簿に入れてくれるのを待ってね…',
+    full: '満員（' + MAX_PLAYERS + '人まで）だから入れなかった。',
+    failed: '名簿に入れなかった。幹事のスマホの画面がついているか確かめて、もう一度申し出てね。'
+  }[joinState] || '';
+  $('#lJoinText').textContent = text;
+  $('#lJoinRetry').hidden = joinState !== 'failed';
+}
+function renderMembers(isHost) {
+  const ul = $('#lMembers'), ids = Object.keys(S.players);
+  ul.textContent = '';
+  ids.forEach((id, i) => {
+    const p = S.players[id], on = room.isOnline(id);
+    ul.append(h('li', { class: id === PID ? 'me' : '' },
+      h('span', { class: 'seat' }, i + 1),
+      h('span', { class: 'nm' }, p.name, id === PID ? h('small', {}, '（あなた）') : null),
+      id === S.room.hostId ? h('span', { class: 'tag-host' }, '幹事') : null,
+      h('span', { class: 'conn ' + (on ? 'on' : 'off') }, on ? 'つながってる' : 'つながってない'),
+      isHost && id !== PID ? h('button', { class: 'mini', type: 'button', 'aria-label': p.name + 'を部屋から外す', onclick: () => kick(id) }, '×') : null));
+  });
+  $('#lCount').textContent = '集まった人（' + ids.length + '人／' + MAX_PLAYERS + '人まで）';
+}
+async function kick(id) {
+  const p = S && S.players[id];
+  if (!p || !(await ask(p.name + ' を部屋から外す？', { ok: '外す', danger: true }))) return;
+  act({ type: 'leave', id });
+}
+function renderSettings(isHost) {
+  $('#lSetTitle').textContent = isHost ? '遊び方の設定' : '遊び方の設定（幹事が決める）';
+  const modeSeg = $('#lMode');
+  modeSeg.textContent = '';
+  MODE_LIST.forEach(m => modeSeg.append(h('button', { type: 'button', 'aria-pressed': String(S.room.mode === m), disabled: !isHost, onclick: () => { if (S.room.mode !== m) act({ type: 'setup', mode: m }); } }, m + '時間')));
+  $('#lModeHint').textContent = '章：' + chaptersOf(S.room.mode);
+  const renaiSeg = $('#lRenai');
+  renaiSeg.textContent = '';
+  [[true, 'オン'], [false, 'オフ']].forEach(([v, label]) => renaiSeg.append(h('button', { type: 'button', 'aria-pressed': String(S.room.renai === v), disabled: !isHost, onclick: () => { if (S.room.renai !== v) act({ type: 'setup', renai: v }); } }, label)));
+  $('#lCustomField').hidden = !isHost;
+  $('#lCustomView').hidden = isHost;
+  const list = S.room.custom || [];
+  if (isHost) {
+    const ta = $('#lCustom');
+    if (document.activeElement !== ta && !ta.dataset.dirty) ta.value = list.join('\n');
+    paintCustomCount();
+  } else $('#lCustomView').textContent = 'この会だけのお題：' + (list.length ? list.length + '個（何が出るかは始まってからのお楽しみ）' : 'なし');
+}
+const customLines = () => $('#lCustom').value.split('\n').map(t => t.trim()).filter(Boolean);
+function paintCustomCount() {
+  const lines = customLines(), long = lines.filter(t => Array.from(t).length > C.LIMITS.topicMax).length;
+  const parts = [lines.length + '個'];
+  if (lines.length > C.LIMITS.customMax) parts.push(C.LIMITS.customMax + '個をこえた分は入らない');
+  if (long) parts.push(C.LIMITS.topicMax + '文字をこえた行は切りつめる');
+  if ($('#lCustom').dataset.dirty) parts.push('まだ保存してない');
+  $('#lCustomCount').textContent = parts.join('・');
+}
+async function saveCustom() {
+  const ta = $('#lCustom');
+  if (await act({ type: 'setup', custom: customLines() })) { delete ta.dataset.dirty; ta.value = (S.room.custom || []).join('\n'); paintCustomCount(); toast('お題を保存した'); }
+}
+async function startGame() {
+  const n = Object.keys(S.players).length;
+  if (!(await ask('この' + n + '人で始める？\n目安の時間：' + S.room.mode + '時間（' + chaptersOf(S.room.mode) + '）\n始めたあとも、リンクから途中参加できるよ', { ok: '始める' }))) return;
+  if (await act({ type: 'start', seed: randomId(12) })) Sound.fanfare();
+}
+async function leaveLobby() {
+  if (!(await ask('部屋を出る？', { ok: '出る' }))) return;
+  await act({ type: 'leave', id: PID });
+  forgetRoom(); home();
+}
+/* ゲーム中に入ってきた人：つながっていない席に戻るか、途中から参加する */
+function renderSeat() {
+  $('#seatCode').textContent = CODE;
+  const ul = $('#seatList'), off = S.order.filter(id => !room.isOnline(id));
+  ul.textContent = '';
+  off.forEach(id => ul.append(h('li', {}, h('button', { class: 'btn wide', type: 'button', onclick: () => takeSeat(id) }, S.players[id].name + ' の席に戻る'))));
+  $('#seatEmpty').hidden = off.length > 0;
+  const full = Object.keys(S.players).length >= MAX_PLAYERS;
+  $('#seatNew').disabled = full || joinState === 'asking';
+  $('#seatNote').className = 'status' + (joinState === 'failed' || full ? ' ng' : '');
+  $('#seatNote').textContent = full ? '満員（' + MAX_PLAYERS + '人）だから途中参加はできない'
+    : joinState === 'asking' ? '途中参加の申し出をしたよ。少し待ってね…'
+    : joinState === 'failed' ? '入れなかった。もう一度押してね' : '';
+}
+async function takeSeat(id) {
+  const p = S && S.players[id];
+  if (!p || !(await ask(p.name + ' の席に戻る？（本人だけが押してね）', { ok: '戻る' }))) return;
+  startRoom({ code: CODE, key: KEY, pid: id, url: room.url });   // 手元に保存した状態からすぐ描ける
+  waitForState();
+}
+
+/* ===== ゲーム中（画面は次の作業で作る。今は実況だけ） ===== */
+function renderGame() {
+  $('#gCode').textContent = CODE;
+  const cur = R.current(S);
+  $('#gNow').textContent = cur ? '今は ' + S.players[cur].name + ' の番' : '';
+  const ul = $('#gLog');
+  ul.textContent = '';
+  S.log.slice(-10).reverse().forEach(e => ul.append(h('li', {}, e.text)));
+}
+
+/* ===== はじめの画面 ===== */
+function home() {
+  const ses = loadSession();
+  $('#resumeBox').hidden = !ses;
+  if (ses) $('#resumeText').textContent = '部屋 ' + ses.code + ' に入ってたよ（ページを閉じた時など）';
+  $('#frameNotice').hidden = !inFrame;
+  const dl = $('#homeModes');
+  dl.textContent = '';
+  MODE_LIST.forEach(m => dl.append(h('dt', {}, m + '時間'), h('dd', {}, chaptersOf(m))));
+  show('sHome');
+}
+function helpSheet() {
+  sheet('人生道中すごろくの遊び方', h('div', { class: 'stack', html: `
+<h3>準備</h3>
+<ol>
+<li>幹事が「部屋を作る」。出てきたリンクをLINEのグループに送る。</li>
+<li>みんなはリンクをタップして、名前（あだ名でOK）を入れて「入る」。</li>
+<li>幹事が目安の時間を決めて「始める」。順番はくじで決まる。</li>
+</ol>
+<h3>遊び方</h3>
+<ul>
+<li>自分の番が来たらルーレット（1〜10）を回して進む。止まったマスのできごとで、お金が増えたり減ったりする。</li>
+<li>宴会マスでは全員でお題に答える。答えたくない時はお金を払ってパスできる。お酒を飲む必要はない。</li>
+<li>ゴールした人は「天の声」になって、お題を選んだり判定したりする。</li>
+<li>全員がゴールしたら清算。家を売って、借金を1.1倍にして返して、最後のお金がいちばん多い人の勝ち。</li>
+</ul>
+<h3>途中で抜ける・戻る</h3>
+<ul>
+<li>トイレなどは「席を外す」。その間の番は自動で進む。</li>
+<li>ページを閉じても、同じスマホならリンクを開けば同じ席に戻れる。</li>
+<li>始まったあとでも、リンクから途中参加できる。</li>
+</ul>
+<h3>安全のしくみ</h3>
+<ul>
+<li>名前や操作は、全部スマホの中で暗号化してから送る（AES-GCM 256bit）。鍵は部屋のリンクの「#」より後ろにだけある。</li>
+<li>中継サーバーに見えるのは意味のない文字の並びだけ。サーバーの保存分は12時間で自動で消える。</li>
+<li>何を送って何を受け取ったかは、鍵のマークの「通信ログ」で見られる。</li>
+</ul>
+<h3>注意</h3>
+<ul>
+<li>通信が必要。宿のWi-Fiでつながらない時は、モバイルデータ（4G/5G）にすると直ることが多い。</li>
+</ul>` }));
+}
+
+/* ===== ボタン ===== */
+function bindButtons() {
+  $('#helpBtn').addEventListener('click', helpSheet);
+  $('#goCreate').addEventListener('click', () => { if (inFrame) { toast('claude.ai の中では使えない。Safariで開いてね', 3500); return; } $('#cName').value = me.name; $('#createStatus').textContent = ''; show('sCreate'); });
+  $('#goJoin').addEventListener('click', () => { if (inFrame) { toast('claude.ai の中では使えない。Safariで開いてね', 3500); return; } openJoin(null); });
+  $('#createBtn').addEventListener('click', createRoom);
+  $('#joinBtn').addEventListener('click', () => {
+    const target = joinTarget || parseRoomLink($('#jLink').value);
+    if (!target) { toast('幹事から届いたリンクを貼ってね', 3000); $('#jLink').focus(); return; }
+    const name = clipName($('#jName').value);
+    if (!name) { toast('名前を入れてね'); $('#jName').focus(); return; }
+    joinRoom(target, name);
+  });
+  $('#resumeBtn').addEventListener('click', () => resume());
+  $$('[data-home]').forEach(b => b.addEventListener('click', () => { stopRoom(); home(); }));
+  $('#wCancel').addEventListener('click', () => { forgetRoom(); home(); });
+  $('#seatCancel').addEventListener('click', () => { forgetRoom(); home(); });
+  $('#seatNew').addEventListener('click', () => { if (joinState !== 'asking') { joinState = 'idle'; requestJoin(); render(); } });
+  $('#lJoinRetry').addEventListener('click', () => { joinState = 'idle'; requestJoin(); render(); });
+  $('#lShareBtn').addEventListener('click', () => shareText('人生道中すごろくの部屋だよ。タップして入ってね（グループの外には出さないでね）\n' + roomLink(), $('#lLink')));
+  $('#lCopyBtn').addEventListener('click', () => copyText(roomLink(), $('#lLink')));
+  $('#lCustom').addEventListener('input', () => { $('#lCustom').dataset.dirty = '1'; paintCustomCount(); });
+  $('#lCustomSave').addEventListener('click', saveCustom);
+  $('#startBtn').addEventListener('click', startGame);
+  $('#leaveBtn').addEventListener('click', leaveLobby);
+  $('#switchBtn').addEventListener('click', async () => {
+    if (!room) return;
+    stuck = false; paintStuck();
+    toast('別の中継サーバーに移るよ…');
+    await room.switchBroker();
+    saveSession();
+  });
+}
+
+/* ===== 起動：リンクに部屋の番号がついていたら、そのまま参加画面へ（同じスマホなら同じ席へ） ===== */
+function fromLink(first) {
+  const hash = location.hash || '';
+  if (hash.length > 1) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* 書きかえられなくても続ける */ } }
+  const t = parseRoomLink(hash);
+  if (t && !inFrame) {
+    if (room && CODE === t.code) return;
+    const ses = loadSession();
+    if (ses && ses.code === t.code && ses.key === t.key) { resume(ses); return; }
+    openJoin(t);
+    if (me.name) $('#jName').focus();
+    return;
+  }
+  if (first) home();
+}
+function boot() {
+  bindButtons();
+  window.addEventListener('hashchange', () => fromLink(false));
+  fromLink(true);
+}
+boot();
+</script>
+</body>
+</html>
