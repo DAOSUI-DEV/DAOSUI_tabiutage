@@ -36,6 +36,11 @@ test('くねくね道：半端な数でも並ぶ', () => {
   eq(s[6], { row: 2, col: 4 });
   eq(L.snakeCells(0, 5), []);
 });
+test('くねくね道：スタート直後の13マスは3段目が途中まで（道の線も同じ位置）', () => {
+  const s = L.snakeCells(13, 5), p = L.roadPoints(13, 5).split(' ');
+  eq([s.length, s[12]], [13, { row: 3, col: 3 }]);
+  eq([p.length, p[5], p[12]], [13, '90,50', '50,83.33']);
+});
 test('道の線：マスの中心を順に通る', () => {
   const p = L.roadPoints(15, 5).split(' ');
   eq([p.length, p[0], p[5], p[14]], [15, '10,16.67', '90,50', '90,83.33']);
@@ -61,6 +66,11 @@ test('ふつうのマス：通し番号で4色を順に使う', () => {
 test('ピン：自分を先に3つまで、残りは数', () => {
   eq(L.pickPins(['a', 'b', 'me', 'c', 'd'], 'me', 3), { shown: ['me', 'a', 'b'], more: 2 });
   eq(L.pickPins(['a'], 'x', 3), { shown: ['a'], more: 0 });
+});
+test('ピン：10人が同じマスなら3つ＋7（自分がいてもいなくても）', () => {
+  const ten = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9'];
+  eq(L.pickPins(ten, 'p4', 3), { shown: ['p4', 'p0', 'p1'], more: 7 });
+  eq(L.pickPins(ten, 'watch', 3), { shown: ['p0', 'p1', 'p2'], more: 7 });
 });
 test('ルーレット：10色すべて違い、数字 n は (n-1)×36 度', () => {
   eq(L.WHEEL_COLORS.length, 10);
