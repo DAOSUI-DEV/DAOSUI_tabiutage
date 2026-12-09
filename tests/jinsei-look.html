@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>running</title>
+</head>
+<body>
+<pre id="out"></pre>
+<script src="mini-test.js"></script>
+<script src="../jinsei/content.js"></script>
+<script src="../jinsei/rules.js"></script>
+<script src="../jinsei/look.js"></script>
+<script>
+'use strict';
+/* 人生道中すごろく：見た目の部品（jinsei/look.js）の検査 */
+const { test, eq, ok } = MiniTest;
+const C = window.JinseiContent, R = window.JinseiRules, L = window.JinseiLook || {};
+
+/* WCAG の相対輝度とコントラスト比（#rrggbb だけ） */
+const lum = hex => {
+  const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+};
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const wheelDoc = () => new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + L.wheelSvg() + '</svg>', 'image/svg+xml');
+const wheelNums = () => Array.from(wheelDoc().querySelectorAll('text')).filter(t => /^\d+$/.test(t.textContent));
+
+test('くねくね道：15マスは 左→右・右→左・左→右', () => {
+  const s = L.snakeCells(15, 5);
+  eq([s[0], s[4], s[5], s[9], s[10], s[14]],
+    [{ row: 1, col: 1 }, { row: 1, col: 5 }, { row: 2, col: 5 }, { row: 2, col: 1 }, { row: 3, col: 1 }, { row: 3, col: 5 }]);
+});
+test('くねくね道：半端な数でも並ぶ', () => {
+  const s = L.snakeCells(7, 5);
+  eq(s.length, 7);
+  eq(s[6], { row: 2, col: 4 });
+  eq(L.snakeCells(0, 5), []);
+});
+test('道の線：マスの中心を順に通る', () => {
+  const p = L.roadPoints(15, 5).split(' ');
+  eq([p.length, p[0], p[5], p[14]], [15, '10,16.67', '90,50', '90,83.33']);
+  eq(L.roadPoints(7, 5).split(' ')[6], '70,75');
+});
+test('マスの見た目：盤に出るすべての種類に絵文字と名前がある', () => {
+  const seen = new Set();
+  Object.keys(C.MODES).forEach(m => [2, 10].forEach(n => R.buildBoard('look', Number(m), n, C).cells.forEach(c => seen.add(c.t))));
+  ok(seen.has('normal') && seen.size >= 9, [...seen]);
+  seen.forEach(t => { if (t !== 'normal') ok(L.CELL_LOOK[t] && L.CELL_LOOK[t].icon && L.CELL_LOOK[t].label, t); });
+});
+test('マスの見た目：文字と地の色のコントラストが4.5以上', () => {
+  const all = Object.keys(L.CELL_LOOK).map(k => [k, L.CELL_LOOK[k]]).concat(L.NORMAL_TONES.map((v, i) => ['normal' + i, v]));
+  eq(L.NORMAL_TONES.length, 4);
+  all.forEach(([k, v]) => ok(contrast(v.fg, v.bg) >= 4.5, k + ' ' + contrast(v.fg, v.bg).toFixed(2)));
+});
+test('ふつうのマス：通し番号で4色を順に使う', () => {
+  eq(L.lookOf({ t: 'normal' }, 0).bg, L.NORMAL_TONES[0].bg);
+  eq(L.lookOf({ t: 'normal' }, 5).bg, L.NORMAL_TONES[1].bg);
+  eq([L.lookOf({ t: 'normal' }, 5).icon, L.lookOf({ t: 'normal' }, 5).label], ['', '']);
+  eq(L.lookOf({ t: 'party' }, 3).icon, L.CELL_LOOK.party.icon);
+});
+test('ピン：自分を先に3つまで、残りは数', () => {
+  eq(L.pickPins(['a', 'b', 'me', 'c', 'd'], 'me', 3), { shown: ['me', 'a', 'b'], more: 2 });
+  eq(L.pickPins(['a'], 'x', 3), { shown: ['a'], more: 0 });
+});
+test('ルーレット：10色すべて違い、数字 n は (n-1)×36 度', () => {
+  eq(L.WHEEL_COLORS.length, 10);
+  eq(new Set(L.WHEEL_COLORS).size, 10);
+  const d = wheelDoc();
+  eq(Array.from(d.querySelectorAll('.wedge')).map(w => w.getAttribute('fill')), L.WHEEL_COLORS);
+  const nums = wheelNums();
+  eq(nums.map(t => t.textContent), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  nums.forEach((t, i) => ok(t.getAttribute('transform').indexOf('rotate(' + (i * 36) + ')') >= 0, t.getAttribute('transform')));
+});
+test('ルーレット：数字にふち取り', () => {
+  const nums = wheelNums();
+  eq(nums.length, 10);
+  nums.forEach(t => ok(t.getAttribute('stroke') && t.getAttribute('paint-order') === 'stroke', t.textContent));
+});
+
+MiniTest.run();
+</script>
+</body>
+</html>
