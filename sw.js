@@ -1,6 +1,6 @@
 /* 旅宴ゲーム：一度ひらいたらネットがなくても動くようにする */
-const CACHE = 'tabiutage-v11';
-const FILES = ['./', 'index.html', 'quiz.html', 'mission.html', 'oekaki.html', 'beer.html', 'hayaate.html', 'party.html', 'party/tug.js', 'party/darts.js', 'party/bomb.js', 'party/daruma.js', 'party/hockey.js', 'party/kart.js', 'jinsei.html', 'jinsei/rules.js', 'jinsei/content.js', 'jinsei/sync.js', 'mqtt.min.js', 'fonts/dela.css'];
+const CACHE = 'tabiutage-v12';
+const FILES = ['./', 'index.html', 'quiz.html', 'mission.html', 'oekaki.html', 'beer.html', 'hayaate.html', 'party.html', 'party/tug.js', 'party/darts.js', 'party/bomb.js', 'party/daruma.js', 'party/hockey.js', 'party/kart.js', 'jinsei.html', 'jinsei/rules.js', 'jinsei/content.js', 'jinsei/sync.js', 'jinsei/look.js', 'mqtt.min.js', 'fonts/dela.css'];
 /* 人生道中すごろくは全員の版がそろわないと遊べない（ネットも必須）ので、まずサーバーを見る。
    これだけ待っても返ってこない・つながらない・見つからない時だけ、保存版を使う */
 const FRESH_FIRST = /\/jinsei(\.html$|\/)/;

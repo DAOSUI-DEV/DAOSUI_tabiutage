@@ -43,6 +43,8 @@
   --r:14px;
   /* 文字・枠のコントラスト用（危険ボタンの地＝白文字5.4、警告の文字5.9、つながっている5.6、入力欄の枠3.7、フォーカスの輪郭10以上） */
   --danger-bg:#c3352b;--bad-text:#a3271f;--good-text:#116b41;--line-strong:#7a83a3;--focus:#22356b;
+  /* 人生道中すごろくの盤：草原と道（タイルの色は jinsei/look.js にあってライト／ダーク共通） */
+  --grass:#c8e8a8;--grass-dot:#b6dd90;--grass-edge:#a9d585;--road:#fff7e0;--road-edge:#e9d9a8;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -52,6 +54,7 @@
     --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
     --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
   --danger-bg:#c3352b;--bad-text:#ff7466;--good-text:#43c98e;--line-strong:#6878b8;--focus:#f4bb2a;
+  --grass:#26402a;--grass-dot:#2d4b31;--grass-edge:#3d6440;--road:#d9cba3;--road-edge:#a8976a;
   }
 }
 :root[data-theme="dark"]{
@@ -61,6 +64,7 @@
   --good:#43c98e;--good-soft:#123a2a;--bad:#ff7466;--bad-soft:#47201d;--head-bg:#0a1026;--head-fg:#eef1fb;
   --scrim:rgba(0,0,0,.6);--paper:#ffffff;--shadow:none;color-scheme:dark;
   --danger-bg:#c3352b;--bad-text:#ff7466;--good-text:#43c98e;--line-strong:#6878b8;--focus:#f4bb2a;
+  --grass:#26402a;--grass-dot:#2d4b31;--grass-edge:#3d6440;--road:#d9cba3;--road-edge:#a8976a;
 }
 *,*::before,*::after{box-sizing:border-box}
 html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);-webkit-text-size-adjust:100%}
@@ -247,13 +251,27 @@ button{cursor:pointer;touch-action:manipulation}
 .ghead{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
 .gch{font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.3}
 .grest{font-weight:700;color:var(--muted)}
-.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%;padding:8px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);color:inherit;text-align:left}
-.cell{min-height:58px;border-radius:8px;background:var(--surface-2);padding:3px 4px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
-.cell .cl{font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap;min-height:1.3em}
-.cell.t-party{background:var(--gold-soft)}
-.cell.t-gate,.cell.t-goal,.cell.t-start{background:var(--ai);color:var(--on-ai)}
-.cell.here{outline:3px solid var(--gold);outline-offset:-3px}
-.toks{display:flex;flex-wrap:wrap;gap:2px}
+/* 盤の帯：草原の上のくねくね道に、ぷっくりしたタイル（タイルの色は look.js から --c 地・--e 下のふち・--t 文字 で渡す）。
+   道の SVG は、列と段の間の半分だけ外に広げて置く（そうするとマスの中心が 0〜100 の箱の等分の位置になる） */
+.strip{--sp:8px;--spt:20px;--gx:8px;--gy:18px;position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--gy) var(--gx);width:100%;padding:var(--spt) var(--sp) var(--sp);border:0;border-radius:18px;box-shadow:inset 0 0 0 3px var(--grass-edge);background:var(--grass) radial-gradient(var(--grass-dot) 18%,transparent 19%) 0 0/16px 16px;color:inherit;text-align:left}
+.strip .road{position:absolute;left:calc(var(--sp) - var(--gx) / 2);top:calc(var(--spt) - var(--gy) / 2);width:calc(100% - 2 * var(--sp) + var(--gx));height:calc(100% - var(--spt) - var(--sp) + var(--gy));pointer-events:none}
+.road polyline{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.road .r1{stroke:var(--road-edge);stroke-width:28px}
+.road .r2{stroke:var(--road);stroke-width:20px}
+.road .r3{stroke:var(--road-edge);stroke-width:3px;stroke-dasharray:2 9}
+.tile{position:relative;min-width:0;aspect-ratio:1;border-radius:16px;background:var(--c);color:var(--t);box-shadow:inset 0 -5px 0 rgba(0,0,0,.12),inset 0 3px 0 rgba(255,255,255,.5),0 3px 0 var(--e);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px}
+.tile .ic{font-size:22px;line-height:1.1}
+.tile.plain .ic::before{content:"";display:block;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.85)}
+.tile .cl{max-width:100%;font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.here{box-shadow:inset 0 -5px 0 rgba(0,0,0,.12),inset 0 3px 0 rgba(255,255,255,.5),0 3px 0 var(--e),0 0 0 3px #fff,0 0 0 6px var(--gold)}
+.pins{position:absolute;left:50%;top:-12px;z-index:1;transform:translateX(-50%);display:flex;align-items:center}
+.pin{flex:0 0 auto;width:22px;height:22px;margin:0 -4px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--p);border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.3);display:grid;place-items:center}
+.pin:first-child{z-index:3}
+.pin:nth-child(2){z-index:2}
+.pin b{transform:rotate(45deg);color:#fff;font-size:11px;line-height:1}
+.pin.me{border-color:var(--gold);animation:hop 1.2s ease-in-out infinite}
+@keyframes hop{0%,60%,100%{translate:0 0}30%{translate:0 -4px}}
+.pin-more{flex:0 0 auto;margin-left:6px;min-width:20px;height:18px;padding:0 4px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .tok{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1.5px solid #fff;color:#fff;font-size:11px;font-weight:700;line-height:1}
 .tok.me{box-shadow:0 0 0 2px var(--gold)}
 .gnow{font-size:17px;font-weight:700;line-height:1.5;word-break:break-all;min-height:1.5em}
@@ -295,25 +313,26 @@ button{cursor:pointer;touch-action:manipulation}
 .people2 .dt{font-size:13px;color:var(--muted);word-break:break-all}
 .mapch{display:flex;flex-direction:column;gap:4px}
 .mapch h3{margin:0;font-size:15px}
-.mrow{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.mrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:4px}
 .mrow .lab{font-size:12px;font-weight:700;color:var(--muted);margin-right:4px}
-.mc{position:relative;width:30px;height:30px;border-radius:6px;background:var(--surface-2);display:flex;flex-wrap:wrap;align-content:flex-start;gap:1px;padding:1px}
-.mc .ty{position:absolute;right:2px;bottom:1px;font-size:10px;font-weight:700;line-height:1}
-.mc.t-party{background:var(--gold-soft)}
-.mc.t-gate,.mc.t-goal,.mc.t-start{background:var(--ai);color:var(--on-ai)}
-.mc.here{outline:2px solid var(--gold)}
+.mc{position:relative;width:30px;height:30px;border-radius:9px;background:var(--c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12),0 2px 0 var(--e);display:grid;place-items:center;font-size:15px;line-height:1}
+.mc.here{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gold)}
+.mtoks{position:absolute;top:-5px;right:-5px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1px;max-width:30px}
 .mc .tok{width:13px;height:13px;font-size:8px;border-width:1px}
+.mc .tok.more{width:auto;min-width:13px;padding:0 2px;border-radius:7px;background:var(--fg);color:var(--bg)}
 .wheel{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--scrim);pointer-events:none}
 .wheel .wname{margin:0;color:#fff;font-weight:700;font-size:18px;text-align:center;padding:0 16px;word-break:break-all}
-.wheel .disc-wrap{position:relative;width:min(70vw,280px);aspect-ratio:1}
+.wheel .disc-wrap{position:relative;width:min(78vw,300px);aspect-ratio:1}
 .wheel .disc{display:block;width:100%;height:100%;transition:transform 2s cubic-bezier(.15,.85,.25,1)}
-.wheel .ptr{position:absolute;left:50%;top:-8px;z-index:1;transform:translateX(-50%);border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid #fff}
-.wheel .wnum{margin:0;min-height:1.2em;font-family:var(--f-display);font-size:56px;line-height:1.2;color:#fff}
-.disc .s1{fill:var(--ai)}
-.disc .s0{fill:var(--gold)}
-.disc .t1{fill:var(--on-ai)}
-.disc .t0{fill:var(--on-gold)}
-.disc .rim{fill:var(--surface)}
+.wheel .ptr{position:absolute;left:50%;top:-14px;z-index:1;width:44px;height:56px;margin-left:-22px;transform-origin:50% 12px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.wheel .ptr.tick{animation:tick .09s linear infinite alternate}
+.wheel .ptr.tick.slow{animation-duration:.22s}
+@keyframes tick{from{rotate:-9deg}to{rotate:9deg}}
+.wheel .wnum{margin:0;width:96px;height:96px;display:grid;place-items:center;border-radius:50%;background:#fff;border:5px solid var(--gold);font-family:var(--f-display);font-size:52px;line-height:1;color:var(--head-bg)}
+.wheel .wnum:empty{visibility:hidden}
+.wheel .wnum.pop{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{scale:.2}to{scale:1}}
+@media (prefers-reduced-motion: reduce){.pin.me,.wheel .ptr.tick,.wheel .wnum.pop{animation:none}}
 
 /* 結果 */
 .winner{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 16px;border-radius:var(--r);background:var(--gold);color:var(--on-gold);text-align:center}
@@ -681,12 +700,13 @@ try {
 <script src="jinsei/content.js"></script>
 <script src="jinsei/rules.js"></script>
 <script src="jinsei/sync.js"></script>
+<script src="jinsei/look.js"></script>
 <script>
 'use strict';
 /* ===== 人生道中すごろく：画面と進行 =====
   ルールは jinsei/rules.js（R）、文言は jinsei/content.js（C）、通信は jinsei/sync.js（J）。
   画面はいつも「今の状態（S）」から描くだけ。開き直しても同じ画面になる。 */
-const C = window.JinseiContent, R = window.JinseiRules, J = window.JinseiSync;
+const C = window.JinseiContent, R = window.JinseiRules, J = window.JinseiSync, LOOK = window.JinseiLook;
 const params = new URLSearchParams(location.search);
 const NET = params.get('net') === 'local' ? 'local' : 'mqtt';   // ?net=local は同じブラウザのタブ同士（テスト用）
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
@@ -1159,12 +1179,10 @@ const PARTY_SKIP_MS = 90000;                // 宴会マスの結果が90秒押�
 const PICK_AUTO_MS = 20000;                 // 天の声がお題を20秒選ばない：1つ目に決める
 const HOST_OFF_MS = 60000;                  // 「つながっていない」（60秒）からさらに60秒 → 合わせて2分で幹事を引き継げる
 const WHEEL_MS = 2000, WHEEL_SHOW_MS = 700; // ルーレットが回る時間と、出た目を見せる時間
+const WHEEL_SLOW_MS = 1200;                 // 針のカチカチを、ここからゆっくりにする
 const LIVE_NEW_MAX = 3, LIVE_OLD_MAX = 4;   // 実況：新しく起きたこと（大きく）と、その前（小さく）
-const CELL_INFO = {
-  start: { s: 'スタート', m: 'ス' }, normal: { s: '', m: '' }, party: { s: '宴会', m: '宴' }, payday: { s: '給料日', m: '給' },
-  branch: { s: '分かれ道', m: '分' }, gate: { s: '門', m: '門' }, goal: { s: 'ゴール', m: 'ゴ' },
-  jobchange: { s: '転職', m: '転' }, invest: { s: '投資', m: '投' }, venture: { s: '独立', m: '独' }
-};
+const STRIP_COLS = 5, PINS_MAX = 3;         // 盤の帯は5マスずつ折り返す。1マスに出すピンは3つまで（残りは「+N」）
+const MAP_ORDER = ['start', 'party', 'payday', 'branch', 'gate', 'jobchange', 'invest', 'venture', 'goal'];   // 地図の凡例の順
 const WAIT_TEXT = {
   spin: 'がルーレットを回すのを待ってる', lane: 'が分かれ道で道を選んでる', job: 'が職業を選んでる', house: 'が家を選んでる',
   invest: 'が投資するか考えてる', venture: 'が独立するか考えてる', bigbet: 'が最後の大勝負に賭けるか考えてる'
@@ -1264,7 +1282,18 @@ function pathAhead(b, p, n) {
   }
   return out;
 }
-/* 盤の帯：自分のまわり15マス＋そこにいる全員のコマ。ゴールした人（天の声）は今の番の人のまわりを見る */
+/* マスの色（地・下のふち・文字）を CSS 変数にして渡す */
+const toneVars = lk => '--c:' + lk.bg + ';--e:' + lk.edge + ';--t:' + lk.fg;
+/* そのマスにいる人のピン（自分を先に PINS_MAX まで。残りは「+N」） */
+function pinsAt(ids) {
+  if (!ids.length) return null;
+  const p = LOOK.pickPins(ids, PID, PINS_MAX);
+  return h('span', { class: 'pins' },
+    p.shown.map(id => h('span', { class: 'pin' + (id === PID ? ' me' : ''), style: '--p:' + colorOf(id) }, h('b', {}, initialOf(nameOf(id))))),
+    p.more ? h('span', { class: 'pin-more' }, '+' + p.more) : null);
+}
+/* 盤の帯：自分のまわり15マスを、くねくね道（5マスずつ折り返す）に並べて、そこにいる人のピンを立てる。
+   ゴールした人（天の声）は今の番の人のまわりを見る */
 function renderStrip(mine, cur) {
   const b = boardNow(), focus = mine.done && cur ? S.players[cur] : mine;
   const ahead = pathAhead(b, focus, STRIP_CELLS - 1 - STRIP_BACK);
@@ -1272,13 +1301,17 @@ function renderStrip(mine, cur) {
   const cells = back.concat(focus.pos, ahead).slice(-STRIP_CELLS);
   const at = {};
   S.order.forEach(id => { const q = S.players[id]; (at[q.pos] = at[q.pos] || []).push(id); });
-  const strip = $('#gStrip');
+  const strip = $('#gStrip'), spots = LOOK.snakeCells(cells.length, STRIP_COLS), road = LOOK.roadPoints(cells.length, STRIP_COLS);
   strip.textContent = '';
-  cells.forEach(i => {
-    const c = b.cells[i];
-    strip.append(h('span', { class: 'cell t-' + c.t + (i === focus.pos ? ' here' : ''), 'aria-hidden': 'true' },
-      h('span', { class: 'cl' }, i === focus.pos ? (focus.id === PID ? 'あなた' : focus.name) : CELL_INFO[c.t].s),
-      h('span', { class: 'toks' }, (at[i] || []).map(id => token(id)))));
+  strip.insertAdjacentHTML('beforeend', '<svg class="road" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+    ['r1', 'r2', 'r3'].map(k => '<polyline class="' + k + '" points="' + road + '" vector-effect="non-scaling-stroke"/>').join('') + '</svg>');
+  cells.forEach((i, k) => {
+    const lk = LOOK.lookOf(b.cells[i], i), here = i === focus.pos;
+    strip.append(h('span', { class: 'tile' + (lk.icon ? '' : ' plain') + (here ? ' here' : ''), 'aria-hidden': 'true',
+      style: 'grid-row:' + spots[k].row + ';grid-column:' + spots[k].col + ';' + toneVars(lk) },
+      h('span', { class: 'ic' }, lk.icon),
+      here || lk.label ? h('span', { class: 'cl' }, here ? (focus.id === PID ? 'あなた' : focus.name) : lk.label) : null,
+      pinsAt(at[i] || [])));
   });
   const inStrip = new Set(cells), seen = S.order.filter(id => inStrip.has(S.players[id].pos));
   const outside = S.order.filter(id => !inStrip.has(S.players[id].pos) && !S.players[id].done);
@@ -1564,36 +1597,34 @@ function turnTimer() {
   if (waits.length && !document.hidden) gameTimer = setTimeout(turnTimer, Math.min.apply(null, waits) + 50);
 }
 
-/* ===== ルーレット：1〜10 の円盤が2秒回る（動きを減らす設定なら回さない） ===== */
+/* ===== ルーレット：1〜10 の虹色の円盤が2秒回り、針がカチカチ揺れる（動きを減らす設定なら回さない） ===== */
 function wheelNode() {
   let w = $('#wheel');
   if (w) return w;
-  const pt = (deg, r) => { const a = deg * Math.PI / 180; return (r * Math.sin(a)).toFixed(2) + ' ' + (-r * Math.cos(a)).toFixed(2); };
-  let parts = '';
-  for (let n = 1; n <= 10; n++) {
-    const c = (n - 1) * 36, k = n % 2;
-    parts += '<path class="s' + k + '" d="M0 0 L' + pt(c - 18, 96) + ' A96 96 0 0 1 ' + pt(c + 18, 96) + ' Z"/>' +
-      '<text class="t' + k + '" transform="rotate(' + c + ') translate(0 -68)" text-anchor="middle" dominant-baseline="central" font-size="24" font-weight="700">' + n + '</text>';
-  }
-  const disc = h('div', { class: 'disc-wrap' }, h('span', { class: 'ptr' }));
-  disc.insertAdjacentHTML('beforeend', '<svg class="disc" viewBox="-100 -100 200 200" aria-hidden="true"><circle class="rim" r="99"/>' + parts + '<circle class="rim" r="16"/></svg>');
+  const disc = h('div', { class: 'disc-wrap' });
+  disc.insertAdjacentHTML('beforeend', '<svg class="ptr" viewBox="0 0 44 56" aria-hidden="true">' +
+    '<path d="M22 54C10 36 4 28 4 20a18 18 0 0 1 36 0c0 8-6 16-18 34z" fill="#ff4d6d" stroke="#fff" stroke-width="4"/><circle cx="22" cy="20" r="7" fill="#fff"/></svg>' +
+    '<svg class="disc" viewBox="-100 -100 200 200" aria-hidden="true">' + LOOK.wheelSvg() + '</svg>');
   w = h('div', { id: 'wheel', class: 'wheel', 'aria-hidden': 'true', hidden: true }, h('p', { class: 'wname' }), disc, h('p', { class: 'wnum' }));
   document.body.append(w);
   return w;
 }
 function spinWheel(roll, name) {
   if (reduceMotion() || document.hidden) return Promise.resolve();
-  const w = wheelNode(), disc = $('svg', w);
+  const w = wheelNode(), disc = $('.disc', w), ptr = $('.ptr', w), num = $('.wnum', w);
   $('.wname', w).textContent = (name || '') + ' のルーレット';
-  $('.wnum', w).textContent = '';
+  num.textContent = ''; num.classList.remove('pop');
   w.hidden = false;
   const target = (360 - (roll - 1) * 36) % 360, at = ((wheelAngle % 360) + 360) % 360;
   wheelAngle += 1440 + ((target - at + 360) % 360);
   void disc.getBoundingClientRect();   // 見えてから回す
   disc.style.transform = 'rotate(' + wheelAngle + 'deg)';
+  ptr.classList.remove('slow'); ptr.classList.add('tick');
+  const slow = setTimeout(() => ptr.classList.add('slow'), WHEEL_SLOW_MS);
   Sound.drum(14);
   return new Promise(res => setTimeout(() => {
-    $('.wnum', w).textContent = String(roll);
+    clearTimeout(slow); ptr.classList.remove('tick', 'slow');
+    num.textContent = String(roll); num.classList.add('pop');
     Sound.pop();
     setTimeout(() => { w.hidden = true; res(); }, WHEEL_SHOW_MS);
   }, WHEEL_MS));
@@ -1644,8 +1675,13 @@ function openMap() {
 function mapInto(body, here) {
   const b = boardNow(), at = {};
   S.order.forEach(id => { const q = S.players[id]; (at[q.pos] = at[q.pos] || []).push(id); });
-  const mc = i => { const c = b.cells[i]; return h('span', { class: 'mc t-' + c.t + (i === here ? ' here' : '') }, (at[i] || []).map(id => token(id)), CELL_INFO[c.t].m ? h('span', { class: 'ty' }, CELL_INFO[c.t].m) : null); };
-  body.append(h('p', { class: 'hint m0' }, 'ス＝スタート・宴＝宴会・給＝給料日・分＝分かれ道・門＝門（必ず止まる）・転＝転職・投＝投資・独＝独立・ゴ＝ゴール。コマは名前の頭文字' + (here >= 0 ? '、金の枠が自分' : '') + '。'));
+  const mc = i => {
+    const lk = LOOK.lookOf(b.cells[i], i), p = LOOK.pickPins(at[i] || [], PID, PINS_MAX);
+    return h('span', { class: 'mc' + (i === here ? ' here' : ''), style: toneVars(lk) }, lk.icon,
+      p.shown.length ? h('span', { class: 'mtoks' }, p.shown.map(id => token(id)), p.more ? h('span', { class: 'tok more' }, '+' + p.more) : null) : null);
+  };
+  const legend = MAP_ORDER.map(t => LOOK.CELL_LOOK[t].icon + LOOK.CELL_LOOK[t].label + (t === 'gate' ? '（必ず止まる）' : '')).join('・');
+  body.append(h('p', { class: 'hint m0' }, legend + '。コマは名前の頭文字' + (here >= 0 ? '、金の枠が自分' : '') + '。'));
   b.chapters.forEach((ch, k) => {
     const def = C.CHAPTERS[ch.id], main1 = [], laneA = [], laneB = [], main2 = [];
     for (let i = ch.from; i <= ch.to; i++) {
@@ -1948,7 +1984,7 @@ function fromLink(first) {
 }
 function boot() {
   bindButtons();
-  if (!R || !J || R.VERSION !== PAGE_VERSION || J.VERSION !== PAGE_VERSION) {   // 新しいファイルと古いファイルが混ざっている・読み込めていない
+  if (!R || !J || !LOOK || R.VERSION !== PAGE_VERSION || J.VERSION !== PAGE_VERSION) {   // 新しいファイルと古いファイルが混ざっている・読み込めていない
     $$('.screen').forEach(x => { x.hidden = true; });   // このまま遊べないように、はじめの画面も出さない
     fatal('ゲームのファイルの新しいものと古いものが混ざっているみたい。電波のいい所で、ページを再読み込みしてね', 'files');
     return;

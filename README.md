@@ -21,6 +21,7 @@
 | jinsei/rules.js | 人生道中すごろくのルール | 画面も通信も使わない決まりだけ（テストは tests/jinsei-rules.html・jinsei-sim.html） |
 | jinsei/content.js | 人生道中すごろくの文言 | マス・職業・家・宴会のお題・称号 |
 | jinsei/sync.js | 人生道中すごろくの通信 | 番の人が書く（下の「人生道中すごろくの通信のしくみ」） |
+| jinsei/look.js | 人生道中すごろくの見た目の部品 | マスの色と絵文字・くねくね道の並び・ピンの選び方・ルーレットの図（テストは tests/jinsei-look.html） |
 | sw.js | オフライン用 | 一度ひらけば電波なしでも動く。人生道中すごろくのファイルだけは、まずサーバーを見る（3秒待って来なければ保存版） |
 | mqtt.min.js | 早当てお絵かき・みんなで対戦・人生道中すごろくの通信 | mqtt.js 5.15.1（MIT、mqtt.LICENSE.txt） |
 | fonts/ | 見出しの文字 | Dela Gothic One（SIL OFL 1.1、fonts/OFL.txt） |
