@@ -17,7 +17,8 @@ const C = window.JinseiContent;
 
 const CH_ORDER = C.MODES[5];
 const PARTY_KINDS = ['kanpai', 'question', 'renai', 'duel', 'seeno'];
-const FX_KINDS = ['gain', 'pay', 'gainRoll', 'payRoll', 'skip', 'move', 'fromAll', 'toAll', 'salary', 'upkeep', 'payPct', 'marry', 'kid', 'pet'];
+const FX_KINDS = ['gain', 'pay', 'gainRoll', 'payRoll', 'skip', 'move', 'fromAll', 'toAll', 'salary', 'upkeep', 'payPct', 'marry', 'kid', 'pet',
+  'fromRichest', 'toPoorest', 'allPayPct', 'swapRichest', 'item', 'loseItem', 'stealItem', 'passItem', 'fire', 'rankUp', 'rankDown'];
 const GAMES = ['janken', 'acchi', 'yubisuma', 'niramekko', 'shiritori', 'kokon', 'hayakuchi', 'number', 'quiz', 'other'];
 const FORBIDDEN = ['ものまね', 'モノマネ', 'ジェスチャー', '一気', 'イッキ', '人生ゲーム'];
 const DRINK_OK = '（何を飲んでもOK）';
@@ -30,7 +31,7 @@ const allTexts = () => allSquares().map(q => q.text).concat(partyItems().map(t =
 /* マス1つの金額（gainRoll/payRoll はルーレットの平均 5.5 をかける） */
 function amounts(q) {
   return (q.fx || []).map(e =>
-    ['gain', 'pay', 'fromAll', 'toAll'].includes(e.k) ? e.amt :
+    ['gain', 'pay', 'fromAll', 'toAll', 'fromRichest', 'toPoorest'].includes(e.k) ? e.amt :
       ['gainRoll', 'payRoll'].includes(e.k) ? e.mul * 5.5 : null).filter(v => v != null);
 }
 function median(xs) {
@@ -46,7 +47,7 @@ test('宴会のお題が合計150以上（乾杯・質問・恋愛・対決・�
   ok(n >= 150, n);
 });
 test('id が全体で重複しない', () => {
-  const ids = allSquares().map(q => q.id).concat(partyItems().map(t => t.id), C.JOBS.map(j => j.id), C.HOUSES.map(h => h.id));
+  const ids = allSquares().map(q => q.id).concat(partyItems().map(t => t.id), C.JOBS.map(j => j.id), C.HOUSES.map(h => h.id), C.ITEMS.map(t => t.id));
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
   eq(dup, []);
 });
@@ -59,7 +60,8 @@ test('fx の k が Effect の種類だけ、tags が C.TAGS の中だけ', () =>
 });
 test('fx の数値が正しい形（amt・mul・n・pct が正の整数。move は ±1〜3）', () => {
   allSquares().forEach(q => q.fx.forEach(e => {
-    if (['gain', 'pay', 'fromAll', 'toAll', 'upkeep'].includes(e.k)) ok(Number.isInteger(e.amt) && e.amt > 0, q.id);
+    if (['gain', 'pay', 'fromAll', 'toAll', 'upkeep', 'fromRichest', 'toPoorest'].includes(e.k)) ok(Number.isInteger(e.amt) && e.amt > 0, q.id);
+    if (e.k === 'allPayPct') ok(Number.isInteger(e.pct) && e.pct > 0 && e.pct <= 30, q.id);
     if (['gainRoll', 'payRoll'].includes(e.k)) ok(Number.isInteger(e.mul) && e.mul > 0, q.id);
     if (e.k === 'salary') ok(Number.isInteger(e.amt) && e.amt !== 0, q.id);
     if (e.k === 'skip') ok(Number.isInteger(e.n) && e.n > 0, q.id);
@@ -86,6 +88,31 @@ test('分かれ道の道に出すマスが足りる（各章 risky・calm が8�
   CH_ORDER.forEach(id => {
     ['risky', 'calm'].forEach(m => { const n = squares(id).filter(q => q.mood === m).length; ok(n >= 8, id + ' ' + m + ' ' + n); });
   });
+});
+test('職業：22種類・名前が重複しない・特技の説明がある', () => {
+  eq(C.JOBS.length, 22);
+  eq(new Set(C.JOBS.map(j => j.name)).size, C.JOBS.length);
+  C.JOBS.forEach(j => ok(j.skill && j.skillText && Number.isInteger(j.salary) && j.salary > 0, j.id));
+});
+test('アイテムカード：段ごとに10枚、値段は決まった額か（ルーレット＋off）×mul、use は guard・insure だけ', () => {
+  [1, 2, 3].forEach(t => eq(C.ITEMS.filter(x => x.tier === t).length, 10, 'tier ' + t));
+  C.ITEMS.forEach(t => {
+    ok(t.val != null ? Number.isInteger(t.val) : Number.isInteger(t.mul) && t.mul > 0 && Number.isInteger(t.off || 0) && (t.off || 0) <= 0, t.id);
+    ok(!t.use || ['guard', 'insure'].includes(t.use), t.id);
+    ok(len(t.name) <= 20, t.name);
+  });
+  ok(C.ITEMS.some(t => t.val < 0) && C.ITEMS.some(t => (t.off || 0) < 0), 'マイナスになるカードもある');
+});
+test('後半の段ほどアイテムカードの値段が大きい（期待値の平均）', () => {
+  const ev = t => (t.val != null ? t.val : (5.5 + (t.off || 0)) * t.mul);
+  const avg = tier => { const xs = C.ITEMS.filter(t => t.tier === tier && !t.use).map(ev); return xs.reduce((a, b) => a + b, 0) / xs.length; };
+  ok(avg(1) < avg(2) && avg(2) < avg(3), [avg(1), avg(2), avg(3)].map(Math.round).join(' < '));
+});
+test('宴会の倍率：後半の章ほど大きい。答える系（質問・恋愛・この会だけ）の重みは対決より小さい', () => {
+  const m = CH_ORDER.map(id => C.CHAPTERS[id].mul);
+  for (let i = 1; i < m.length; i++) ok(m[i - 1] < m[i], m.join(' '));
+  const K = C.PARTY.kinds;
+  ['question', 'renai', 'custom'].forEach(k => ok(K[k].w < K.duel.w, k));
 });
 test('対決の game は決まった種類だけ', () => {
   C.PARTY.kinds.duel.items.forEach(t => ok(GAMES.includes(t.game), t.id + ' ' + t.game));
@@ -129,6 +156,9 @@ function listMarkdown() {
   C.JOBS.forEach(j => L.push('| ' + j.name + ' | ' + j.salary + '万円 | ' + (j.tier === 'shugyo' ? '修行の道を通った人' : '誰でも') + ' | ' + j.skillText + ' |'));
   L.push('', '## 家', '', '| 家 | 値段 |', '|---|---|');
   C.HOUSES.forEach(h => L.push('| ' + h.name + ' | ' + h.price + '万円 |'));
+  L.push('', '## アイテムカード', '', '| カード | 段 | 清算での値段 | 効果 |', '|---|---|---|---|');
+  C.ITEMS.forEach(t => L.push('| ' + t.name + ' | ' + t.tier + ' | ' + (t.val != null ? t.val + '万円' : '（ルーレット' + (t.off ? t.off : '') + '）×' + t.mul + '万円') + ' | ' +
+    ({ guard: 'クビか降格を1回ふせぐ', insure: C.INSURE.min + '万円以上の支払いを1回半分' }[t.use] || '') + ' |'));
   return L.join('\n');
 }
 document.getElementById('list').textContent = listMarkdown();

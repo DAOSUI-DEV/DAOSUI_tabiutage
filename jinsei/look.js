@@ -15,7 +15,9 @@
     goal:      { icon: '🏁', label: 'ゴール',   bg: '#ffd23f', edge: '#d9a800', fg: '#3b2a00' },
     jobchange: { icon: '💼', label: '転職',     bg: '#6cc4ff', edge: '#3496d6', fg: '#06304d' },
     invest:    { icon: '📈', label: '投資',     bg: '#5fd4c4', edge: '#2fa898', fg: '#053b34' },
-    venture:   { icon: '🏪', label: '独立',     bg: '#ff9fce', edge: '#e06aa5', fg: '#5a0f36' }
+    venture:   { icon: '🏪', label: '独立',     bg: '#ff9fce', edge: '#e06aa5', fg: '#5a0f36' },
+    item:      { icon: '🎁', label: 'アイテム', bg: '#f3c4ff', edge: '#c98ae0', fg: '#45104f' },
+    jinji:     { icon: '📋', label: '人事',     bg: '#c9d6ea', edge: '#8ea3c4', fg: '#16243d' }
   };
   /* ふつうのマス：パステル4色を盤の通し番号で順に使う（帯が進んでも同じマスは同じ色） */
   const NORMAL_TONES = [

@@ -62,7 +62,7 @@ function decide(s, rand) {
   switch (st.k) {
     case 'spin': return Object.assign(a('spin'), { roll: roll(rand) });
     case 'lane': return Object.assign(a('lane'), { lane: rand() < 0.5 ? 'a' : 'b' });
-    case 'job': return Object.assign(a('job'), { jobId: st.change && rand() < 0.5 ? null : pick(st.cards, rand) });
+    case 'job': return Object.assign(a('job'), { jobId: st.change && s.players[pid].job && rand() < 0.5 ? null : pick(st.cards, rand) });   // 無職なら必ず選ぶ
     case 'house': return Object.assign(a('house'), { houseId: rand() < 0.25 ? null : pick(st.cards, rand) });
     case 'invest': return Object.assign(a('invest'), { num: rand() < 0.4 ? null : roll(rand) });
     case 'venture': return Object.assign(a('venture'), { go: rand() < 0.5, roll: roll(rand) });

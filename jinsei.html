@@ -280,6 +280,10 @@ button{cursor:pointer;touch-action:manipulation}
 .mystat{display:flex;flex-wrap:wrap;gap:4px 14px;padding:12px 14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .mystat .who{width:100%;font-size:12px;font-weight:700;color:var(--muted)}
 .mystat b{font-size:17px}
+.mystat .items{width:100%}
+.mystat .items ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.mystat .items li{padding:6px 10px;border-radius:10px;background:var(--surface-2);font-weight:700;font-size:14px}
+.mystat .items small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
 .turnbar{padding:12px 14px;border-radius:var(--r);background:var(--surface-2);font-weight:700;font-size:17px;word-break:break-all}
 .turnbar small{display:block;font-size:13px;font-weight:500;color:var(--muted)}
 .turnbar.mine{background:var(--gold);color:var(--on-gold);font-family:var(--f-display);font-weight:400;font-size:24px;text-align:center}
@@ -513,7 +517,7 @@ body.board .wrap{max-width:1100px}
     <div class="stack center"><p class="eyebrow">結果・部屋 <span class="num" id="rCode">-----</span></p><h2 class="big-title" id="rTitle">全員の清算が終わった！</h2><p class="lead" id="rTime"></p></div>
     <div class="winner" id="rWinner"></div>
     <ol class="ranks" id="rRanks"></ol>
-    <p class="hint m0">最後のお金 ＝ 現金 ＋ 家の売値 ＋ ゴール順のボーナス − 借金×1.1</p>
+    <p class="hint m0">最後のお金 ＝ 現金 ＋ 家の売値 ＋ アイテムカード ＋ ゴール順のボーナス − 借金×1.1</p>
     <div class="panel" id="rTitleBox"><p class="panel-title">称号</p><ul class="textlog" id="rTitles"></ul></div>
     <div class="panel" id="rPredBox" hidden><p class="panel-title">天の声の予想・答え合わせ</p><ul class="textlog" id="rPreds"></ul></div>
     <button class="btn primary wide" id="rShare" type="button">結果をLINEなどで送る</button>
@@ -715,7 +719,7 @@ const MODE_LIST = [1, 2, 3, 5];
 const ME_KEY = 'tabi.jinsei.me', SESSION_KEY = 'tabi.jinsei.session', STATE_PREFIX = 'tabi.jinsei.state.';
 const SESSION_TTL_MS = 24 * 3600 * 1000;   // これより前に入っていた部屋は「さっきの部屋」に出さない
 const FIND_MS = 6000;                       // 部屋の状態が届くのを待つ時間。過ぎたら次の中継サーバーを見る
-const PAGE_VERSION = 'j1';                  // rules.js・sync.js の VERSION と同じにする（ファイルの新旧が混ざったら知らせる）
+const PAGE_VERSION = 'j2';                  // rules.js・sync.js の VERSION と同じにする（ファイルの新旧が混ざったら知らせる）
 const ALONE_MS = 70000;                     // 中継サーバーを移ったあと、これだけほかの人が見えなければ知らせる（「いるよ」の60秒より長く）
 const STUCK_TEXT = {
   down: '中継サーバーに3分つながっていない。みんなも止まっているなら、声をかけ合って全員このボタンを押してね。自分だけなら、先に Wi-Fi を切って（モバイルデータにして）みてね。',
@@ -1182,7 +1186,7 @@ const WHEEL_MS = 2000, WHEEL_SHOW_MS = 700; // ルーレットが回る時間と
 const WHEEL_SLOW_MS = 1200;                 // 針のカチカチを、ここからゆっくりにする
 const LIVE_NEW_MAX = 3, LIVE_OLD_MAX = 4;   // 実況：新しく起きたこと（大きく）と、その前（小さく）
 const STRIP_COLS = 5, PINS_MAX = 3;         // 盤の帯は5マスずつ折り返す。1マスに出すピンは3つまで（残りは「+N」）
-const MAP_ORDER = ['start', 'party', 'payday', 'branch', 'gate', 'jobchange', 'invest', 'venture', 'goal'];   // 地図の凡例の順
+const MAP_ORDER = ['start', 'party', 'payday', 'branch', 'gate', 'jobchange', 'jinji', 'item', 'invest', 'venture', 'goal'];   // 地図の凡例の順
 const WAIT_TEXT = {
   spin: 'がルーレットを回すのを待ってる', lane: 'が分かれ道で道を選んでる', job: 'が職業を選んでる', house: 'が家を選んでる',
   invest: 'が投資するか考えてる', venture: 'が独立するか考えてる', bigbet: 'が最後の大勝負に賭けるか考えてる'
@@ -1192,6 +1196,17 @@ const yen = n => n + '万円';
 const initialOf = name => Array.from(String(name || '?'))[0] || '?';
 const colorOf = id => TOKEN_COLORS[Math.max(0, S.order.indexOf(id)) % TOKEN_COLORS.length];
 const jobOf = id => C.JOBS.find(j => j.id === id) || null;
+/* 職業とランク（例：料理人・ベテラン）。クビになった人は「無職」 */
+const jobText = p => { const j = jobOf(p.job); return j ? j.name + '・' + (C.RANKS[p.rank || 0] || C.RANKS[0]) : p.jobless ? '無職' : 'まだ'; };
+const itemOf = id => C.ITEMS.find(t => t.id === id) || null;
+const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
+/* アイテムカードの説明：清算での値段と、持っているだけで働く効果 */
+function itemHint(t) {
+  const v = t.val != null ? '清算で' + signed(t.val) + '万円' :
+    '清算で' + (t.off ? '（ルーレット−' + Math.abs(t.off) + '）' : 'ルーレット') + '×' + t.mul + '万円' + (t.off ? '（損することも）' : '');
+  const use = { guard: 'クビか降格を1回ふせぐ', insure: C.INSURE.min + '万円以上の支払いを1回半分に' }[t.use];
+  return use ? use + '・' + v : v;
+}
 const houseName = p => { const x = p.house && C.HOUSES.find(v => v.id === p.house.id); return x ? x.name.split('（')[0] : 'なし'; };
 const familyText = p => [p.married ? '結婚' : '', p.kids ? '子ども' + p.kids + '人' : '', p.pets ? 'ペット' + p.pets + '匹' : ''].filter(Boolean).join('・') || 'ひとり';
 const boardNow = () => R.boardOf(S, C);
@@ -1343,14 +1358,16 @@ function renderMine(mine) {
   box.textContent = '';
   put(box,
     h('span', { class: 'who' }, mine.done ? 'あなたのお金（ゴールした時点で確定）・あなただけに見えている' : 'あなただけに見えている'),
-    h('span', {}, '職業 ', h('b', {}, j ? j.name : 'まだ'), j ? '（給料' + mine.salary + '万円）' : ''),
+    h('span', {}, '職業 ', h('b', {}, jobText(mine)), j ? '（給料' + mine.salary + '万円）' : mine.jobless ? '（給料なし）' : ''),
     h('span', {}, '所持金 ', h('b', {}, yen(mine.cash))),
     h('span', {}, '借金 ', h('b', {}, yen(mine.debt))),
     h('span', {}, '家 ', h('b', {}, houseName(mine))),
     h('span', {}, '家族 ', h('b', {}, familyText(mine))),
     nums.length ? h('span', {}, '投資した数字 ', h('b', {}, nums.join('・'))) : null,
     mine.upkeep ? h('span', {}, '給料日の出費 ', h('b', {}, yen(mine.upkeep))) : null,
-    mine.skip ? h('span', { class: 'tag' }, '1回休み' + (mine.skip > 1 ? '×' + mine.skip : '')) : null);
+    mine.skip ? h('span', { class: 'tag' }, '1回休み' + (mine.skip > 1 ? '×' + mine.skip : '')) : null,
+    (mine.items || []).length ? h('span', { class: 'items' }, 'アイテム ', h('b', {}, mine.items.length + '枚'),
+      h('ul', {}, mine.items.map(id => { const t = itemOf(id); return t ? h('li', {}, t.name, h('small', {}, itemHint(t))) : null; }))) : null);
   const away = $('#gAway');
   away.hidden = mine.done || mine.away === 'no';
   unstick(away);   // 「席に戻る」は固定のボタン。押したあと状態が進んだら、また押せるようにする
@@ -1414,12 +1431,13 @@ function renderAction(mine, cur) {
     }
     case 'job': {
       const nowJob = jobOf(mine.job);
-      put(box, h('p', { class: 'h3' }, st.late ? '途中参加：職業を選んでね' : st.change ? '転職マス：職業を選び直せる' : '職業を選ぶ（3枚から1枚）'),
+      put(box, h('p', { class: 'h3' }, st.late ? '途中参加：職業を選んでね' : st.rehire ? '再就職のチャンス！職業を選んでね' : st.change ? '転職マス：職業を選び直せる' : '職業を選ぶ（3枚から1枚）'),
+        h('p', { class: 'hint m0' }, '職業は1人1つ。ほかの人が就いている職業は出てこない。新しい職業は「' + C.RANKS[0] + '」から'),
         h('div', { class: 'cards' }, st.cards.map(id => {
           const j = jobOf(id);
           return actBtn([j.name + '（給料' + j.salary + '万円）', h('small', {}, j.skillText + (j.tier === 'shugyo' ? '・修行した人だけ' : ''))], 'card-btn', { type: 'job', jobId: id });
         })),
-        st.change ? actBtn('今の仕事を続ける' + (nowJob ? '（' + nowJob.name + '）' : ''), 'wide', { type: 'job', jobId: null }) : null);
+        st.change ? actBtn(nowJob ? '今の仕事を続ける（' + nowJob.name + '・' + C.RANKS[mine.rank || 0] + '）' : '無職のままでいる', 'wide', { type: 'job', jobId: null }) : null);
       break;
     }
     case 'house':
@@ -1455,7 +1473,7 @@ function renderAction(mine, cur) {
         oninput: e => { out.textContent = yen(+e.target.value); } });
       const bet = g => () => ({ type: 'bigbet', amt: +rng.value, guess: g, roll: rollDice(), seed: seed() });
       box.append(h('p', { class: 'h3' }, '最後の大勝負！いくら賭ける？'),
-        h('p', { class: 'hint m0' }, '最大 ' + yen(st.max) + '（' + st.unit + '万円きざみ）。当たれば賭けた分がもらえて、はずれたら払う。'),
+        h('p', { class: 'hint m0' }, '最大 ' + yen(st.max) + '（' + st.unit + '万円きざみ）。当たれば賭けた分がもらえて、はずれたら払う。お金がなくても' + yen(C.DAINI.min) + 'までは賭けられる（はずれたら借金）。'),
         h('div', { class: 'betrow' }, rng, out),
         h('div', { class: 'row' }, actBtn('大（' + hi + '〜10）に賭ける', 'gold', bet('hi'), { style: 'flex:1' }), actBtn('小（1〜' + (hi - 1) + '）に賭ける', 'primary', bet('lo'), { style: 'flex:1' })),
         actBtn('大勝負をしない', 'wide', { type: 'bigbet', amt: 0 }));
@@ -1470,8 +1488,10 @@ function topicText(kind, id) {
   const t = C.PARTY.kinds[kind].items.find(x => x.id === id);
   return t ? t.text : '';
 }
-function payNote(kind) {
-  const P = C.PARTY.pay[kind];
+/* 宴会の金額：止まった人がいる章の倍率をかける（後半ほど大きい） */
+const mulOf = pid => C.CHAPTERS[boardNow().cells[S.players[pid].pos].ch].mul || 1;
+function payNote(kind, mul) {
+  const P = R.partyPay(C, mul)[kind];
   if (kind === 'kanpai') return '乾杯したら、ゴールしていない全員が +' + P + '万円';
   if (kind === 'duel') return '勝った人が、負けた人から ' + P + '万円もらう';
   if (kind === 'seeno') return '答えがそろった人は、それぞれ ' + P + '万円×そろった人数';
@@ -1498,7 +1518,7 @@ function renderParty(mine, cur) {
       actBtn('書いたお題にする', 'wide', () => ({ type: 'partyPick', idx: null, text: clipText(own.value, C.LIMITS.topicMax) })));
     return;
   }
-  card.append(h('p', { class: 'topic' }, st.topic.text), h('p', { class: 'paynote' }, payNote(st.kind)));
+  card.append(h('p', { class: 'topic' }, st.topic.text), h('p', { class: 'paynote' }, payNote(st.kind, mulOf(cur))));
   const res = r => ({ type: 'partyResolve', res: r });
   switch (st.kind) {
     case 'kanpai':
@@ -1651,7 +1671,7 @@ function openPeople() {
   if (!S || S.phase !== 'play') return;
   const b = boardNow(), cur = R.current(S), ul = h('ul', { class: 'people2' });
   S.order.forEach(id => {
-    const p = S.players[id], j = jobOf(p.job), tags = [];
+    const p = S.players[id], tags = [];
     if (id === PID) tags.push('あなた');
     if (id === S.room.hostId) tags.push('幹事');
     if (id === cur) tags.push('今の番');
@@ -1661,7 +1681,8 @@ function openPeople() {
     if (p.skip) tags.push('1回休み');
     if (!room.isOnline(id)) tags.push('つながってない');
     ul.append(h('li', {}, token(id), h('span', { class: 'nm' }, p.name, tags.map(t => h('span', { class: 'chip' }, t))),
-      h('span', { class: 'dt' }, '職業：' + (j ? j.name : 'まだ') + '／家：' + houseName(p) + '／家族：' + familyText(p) + '／' + whereText(b, p))));
+      h('span', { class: 'dt' }, '職業：' + jobText(p) + '／家：' + houseName(p) + '／家族：' + familyText(p) +
+        ((p.items || []).length ? '／アイテム' + p.items.length + '枚' : '') + '／' + whereText(b, p))));
   });
   sheet('みんなの様子', h('div', { class: 'stack' }, h('p', { class: 'hint m0' }, 'お金と借金は本人の画面にだけ出る。順位は結果画面までのお楽しみ。'), ul));
 }
@@ -1751,12 +1772,18 @@ function playTimeText() {
   return '遊んだ時間 ' + (hh ? hh + '時間' : '') + (mm || !hh ? mm + '分' : '');
 }
 const finishText = p => (p.done ? 'ゴール' + p.final.finish + '番目' : '途中で清算（' + p.final.finish + '番目あつかい）');
-/* 現金＋家の売値（売値のルーレットと倍率）＋ゴール順のボーナス−借金の返済 */
+/* 現金＋家の売値（売値のルーレットと倍率）＋アイテムカード＋ゴール順のボーナス−借金の返済 */
 function breakdownText(f) {
   const x = f.parts, plus = ['現金' + yen(x.cash)];
   if (x.saleRoll) plus.push('家' + yen(x.house) + '（売値ルーレット' + x.saleRoll + '→×' + C.HOUSE_SALE[x.saleRoll - 1] + '）');
+  if (x.items && x.items.length) plus.push('アイテム' + (x.itemSum < 0 ? '（' + signed(x.itemSum) + '万円）' : yen(x.itemSum)));
   if (x.bonus) plus.push('ボーナス' + yen(x.bonus));
   return plus.join('＋') + (x.repay ? '−借金返済' + yen(x.repay) : '');
+}
+/* アイテムカードの鑑定結果：名前と値段（ルーレットで決まったものは目も） */
+function itemsText(f) {
+  const xs = (f.parts.items || []).map(v => { const t = itemOf(v.id); return (t ? t.name : '?') + ' ' + signed(v.value) + (v.roll ? '（鑑定ルーレット' + v.roll + '）' : ''); });
+  return xs.length ? 'アイテム：' + xs.join('、') : null;
 }
 /* 天の声の予想の答え合わせ（rules.js の titles と同じ決め方：お金持ちは予想した時に残っていた人の中で、最後は清算の順） */
 function predictionLines() {
@@ -1782,10 +1809,11 @@ function renderResult() {
   const ol = $('#rRanks');
   ol.textContent = '';
   ids.forEach(id => {
-    const p = S.players[id], f = p.final, j = jobOf(p.job);
+    const p = S.players[id], f = p.final, it = itemsText(f);
     ol.append(h('li', { class: f.rank === 1 ? 'top' : null },
       h('span', { class: 'pos' }, f.rank + '位'),
-      h('span', { class: 'nm' }, p.name, h('small', {}, finishText(p) + '・' + (j ? j.name : '職業なし') + '・家：' + houseName(p)), h('small', {}, breakdownText(f))),
+      h('span', { class: 'nm' }, p.name, h('small', {}, finishText(p) + '・' + (p.job || p.jobless ? jobText(p) : '職業なし') + '・家：' + houseName(p)), h('small', {}, breakdownText(f)),
+        it ? h('small', {}, it) : null),
       h('span', { class: 'sc' }, yen(f.total))));
   });
   const ts = R.titles(S, C), tl = $('#rTitles');
@@ -1857,7 +1885,7 @@ function renderBoardParty(cur) {
   put(box, h('p', { class: 'eyebrow' }, '宴会マス・' + C.PARTY.kinds[st.kind].label), h('p', { class: 'm0' }, lander + ' が止まった'),
     h('p', { class: 'topic' }, st.topic ? st.topic.text : '天の声がお題を選んでる…'),
     st.kind === 'duel' && st.target ? h('p', { class: 'h3' }, lander + ' 対 ' + nameOf(st.target)) : null,
-    st.topic ? h('p', { class: 'paynote' }, payNote(st.kind)) : null);
+    st.topic ? h('p', { class: 'paynote' }, payNote(st.kind, mulOf(cur))) : null);
 }
 
 /* ===== はじめの画面 ===== */
@@ -1882,10 +1910,12 @@ function helpSheet() {
 </ol>
 <h3>遊び方</h3>
 <ul>
-<li>自分の番が来たらルーレット（1〜10）を回して進む。止まったマスのできごとで、お金が増えたり減ったりする。</li>
-<li>宴会マスでは全員でお題に答える。答えたくない時はお金を払ってパスできる。お酒を飲む必要はない。</li>
+<li>自分の番が来たらルーレット（1〜10）を回して進む。止まったマスのできごとで、お金が増えたり減ったりする。後半の章ほど金額が大きく、足りない分は借金になる。</li>
+<li>職業は1人1つ（ほかの人と同じ職業にはなれない）。📋人事マスでは昇進・降格・クビがルーレットで決まる。クビになったら給料0の無職。人事マス・転職マス・しごとの門で再就職できる。</li>
+<li>🎁アイテムマスなどでアイテムカードがもらえる。カードの値段は清算で足される（ルーレットで鑑定するカードは、マイナスになることも）。盗まれたり、押しつけられたりもする。</li>
+<li>宴会マスでは全員でお題に答えたり対決したりする。答えたくない時はお金を払ってパスできる。お酒を飲む必要はない。</li>
 <li>ゴールした人は「天の声」になって、お題を選んだり判定したりする。</li>
-<li>全員がゴールしたら清算。家を売って、借金を1.1倍にして返して、最後のお金がいちばん多い人の勝ち。</li>
+<li>全員がゴールしたら清算。家を売って、アイテムカードを鑑定して、借金を1.1倍にして返して、最後のお金がいちばん多い人の勝ち。</li>
 </ul>
 <h3>途中で抜ける・戻る</h3>
 <ul>

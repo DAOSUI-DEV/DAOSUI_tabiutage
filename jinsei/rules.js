@@ -8,7 +8,7 @@
   /* ルールの版：sync.js・jinsei.html と同じ文字にそろえる。ルール・通信・画面の動きを変えたら3か所とも上げる。
      部屋の版（room.ver）は、これに文言（content.js）の中身から作った印を足したもの（versionOf）。
      文言を直すと部屋の版は自動で変わる。版がちがうスマホの状態は受け取らない（古い版が混ざって盤が食い違わないように） */
-  const VERSION = 'j1';
+  const VERSION = 'j2';
 
   /* 合言葉から毎回同じ乱数を作る（party.html の hashStr / rng と同じもの） */
   function hashStr(str) {
@@ -81,13 +81,15 @@
     };
   }
 
+  /* 特別なマスの数：n なら決まった数、every なら本線 every マスにつき1つ（min 以上） */
+  const specialCount = (sp, fill) => (sp.n != null ? sp.n : Math.max(sp.min || 0, Math.round(fill / sp.every)));
   /* 本線（分かれ道と門を除く）のマスの種類を決める */
   function planMain(ch, fill, laneNormals, rand) {
     const kinds = new Array(fill).fill(null);
     if (ch.paydayEvery > 0) for (let i = ch.paydayEvery - 1; i < fill; i += ch.paydayEvery) kinds[i] = 'payday';
     const freeIdx = () => kinds.map((k, i) => (k ? -1 : i)).filter(i => i >= 0);
     ch.specials.forEach(sp => {
-      for (let n = 0; n < sp.n; n++) { const f = freeIdx(); if (f.length) kinds[f[Math.floor(rand() * f.length)]] = sp.t; }
+      for (let n = 0; n < specialCount(sp, fill); n++) { const f = freeIdx(); if (f.length) kinds[f[Math.floor(rand() * f.length)]] = sp.t; }
     });
     const free = shuffle(freeIdx(), rand);
     const partyCount = Math.min(free.length, Math.round(ch.partyRate * (free.length + laneNormals)));
@@ -183,7 +185,7 @@
 
   function newPlayer(id, name) {
     return {
-      id, name, pos: 0, cash: 0, debt: 0, job: null, salary: 0, shugyo: false, married: false, kids: 0, pets: 0,
+      id, name, pos: 0, cash: 0, debt: 0, job: null, salary: 0, rank: 0, jobless: false, items: [], shugyo: false, married: false, kids: 0, pets: 0,
       house: null, skip: 0, upkeep: 0, away: 'no', done: false, late: false, final: null, lane: null, trail: [0]
     };
   }
@@ -291,6 +293,42 @@
     stat(s, p.id).paid += amt;
   }
   const others = (s, p) => s.order.map(id => s.players[id]).filter(q => q.id !== p.id && !q.done);
+  const worthOf = q => q.cash - q.debt;
+  /* いちばんお金持ち／いちばん貧乏なほかの人（現金−借金。同じなら番の順で先の人） */
+  const richestOther = (s, p) => others(s, p).reduce((m, q) => (!m || worthOf(q) > worthOf(m) ? q : m), null);
+  const poorestOther = (s, p) => others(s, p).reduce((m, q) => (!m || worthOf(q) < worthOf(m) ? q : m), null);
+  /* 今いる章（宴会の金額の倍率・アイテムの段） */
+  const chapterAt = (x, p) => x.C.CHAPTERS[x.board.cells[p.pos].ch];
+  const mulAt = (x, p) => chapterAt(x, p).mul || 1;
+
+  /* ===== アイテムカード ===== */
+  /* val があれば清算でその額。なければ（ルーレット＋off）×mul。use は持っているだけで1回だけ働くカード */
+  const itemById = (C, id) => C.ITEMS.find(t => t.id === id);
+  const itemValue = (t, roll) => (t.val != null ? t.val : (roll + (t.off || 0)) * t.mul);
+  const itemEv = (C, id) => { const t = itemById(C, id); return t.val != null ? t.val : (5.5 + (t.off || 0)) * t.mul; };
+  const takeItem = (p, id) => { const i = p.items.indexOf(id); if (i >= 0) p.items.splice(i, 1); };
+  /* 今の章の段から1枚。だれかが持っているカードはなるべく出さない */
+  function drawItem(s, x, p) {
+    const tier = chapterAt(x, p).itemTier || 1;
+    const held = new Set(Object.values(s.players).flatMap(q => q.items || []));
+    const inTier = x.C.ITEMS.filter(t => t.tier === tier);
+    let pool = inTier.filter(t => !held.has(t.id));
+    if (!pool.length) pool = x.C.ITEMS.filter(t => !held.has(t.id));
+    if (!pool.length) pool = inTier;
+    const t = pool[Math.floor(x.rand() * pool.length)];
+    p.items.push(t.id);
+    log(s, x, p.id, p.name + ' はアイテムカード「' + t.name + '」を手に入れた');
+  }
+  /* 持っていれば使って消える（お守り・保険） */
+  function useItem(s, x, p, use, text) {
+    const id = p.items.find(i => itemById(x.C, i).use === use);
+    if (!id) return false;
+    takeItem(p, id);
+    log(s, x, p.id, p.name + ' の「' + itemById(x.C, id).name + '」' + text);
+    return true;
+  }
+  const bestItem = (C, p) => p.items.slice().sort((a, b) => itemEv(C, b) - itemEv(C, a))[0];
+  const worstItem = (C, p) => p.items.slice().sort((a, b) => itemEv(C, a) - itemEv(C, b))[0];
 
   /* ===== 職業と特技 ===== */
   const jobById = (C, id) => C.JOBS.find(j => j.id === id);
@@ -320,9 +358,54 @@
     log(s, x, p.id, p.name + ' の特技（' + j.name + '）：' + j.skillText);
   }
 
+  /* ===== ランク・失業 ===== */
+  const rankName = (C, p) => C.RANKS[p.rank] || C.RANKS[0];
+  function rankUp(s, x, p, note) {
+    const P = x.C.PROMOTE;
+    if (p.rank >= x.C.RANKS.length - 1) {
+      gain(s, x, p, P.topBonus);
+      log(s, x, p.id, p.name + ' はもう「' + rankName(x.C, p) + '」。特別ボーナス +' + P.topBonus + '万円' + note, P.topBonus);
+      return;
+    }
+    p.rank++; p.salary += P.amt;
+    log(s, x, p.id, p.name + ' は「' + rankName(x.C, p) + '」に昇進！ 給料 +' + P.amt + '万円' + note);
+  }
+  function rankDown(s, x, p, note) {
+    if (!p.job) return;
+    if (useItem(s, x, p, 'guard', 'が身代わりになって降格をまぬがれた')) return;
+    const amt = x.C.PROMOTE.amt;
+    if (p.rank > 0) { p.rank--; p.salary = Math.max(0, p.salary - amt); log(s, x, p.id, p.name + ' は「' + rankName(x.C, p) + '」に降格… 給料 −' + amt + '万円' + note); }
+    else { p.salary = Math.max(0, p.salary - amt); log(s, x, p.id, p.name + ' はこれ以上下がないので減給… 給料 −' + amt + '万円' + note); }
+  }
+  function fire(s, x, p, note) {
+    if (!p.job) return;
+    const sk = skillOf(x.C, p);
+    if (sk && sk.kind === 'noFire') { skillLog(s, x, p); log(s, x, p.id, p.name + ' はクビにならない' + note); return; }
+    if (useItem(s, x, p, 'guard', 'が身代わりになってクビをまぬがれた')) return;
+    const j = jobById(x.C, p.job);
+    p.job = null; p.salary = 0; p.rank = 0; p.jobless = true;
+    stat(s, p.id).fired = (stat(s, p.id).fired || 0) + 1;
+    log(s, x, p.id, p.name + ' は「' + j.name + '」をクビになった… 無職（給料0）' + note);
+  }
+  const rehireStep = (s, x, p) => { s.step = { k: 'job', cards: drawJobs(s, x, p, null), rehire: true }; };
+  /* 人事マス：ルーレットで昇進・そのまま・降格・クビ。無職なら再就職のチャンス */
+  function jinji(s, x, p) {
+    const r = rollFor(x.seed, 'jinji'), J = x.C.JINJI, note = '（人事のルーレット ' + r + '）';
+    if (!p.job) {
+      if (r >= J.rehire) { log(s, x, p.id, p.name + ' に再就職のチャンス！' + note); rehireStep(s, x, p); }
+      else log(s, x, p.id, p.name + ' の再就職は見送り' + note);
+      return;
+    }
+    const sk = skillOf(x.C, p), up = sk && sk.kind === 'promoteEasy' ? J.easyUp : J.up;
+    if (r >= up) rankUp(s, x, p, note);
+    else if (r <= J.fire) fire(s, x, p, note);
+    else if (r <= J.down) rankDown(s, x, p, note);
+    else log(s, x, p.id, p.name + ' は人事異動なし' + note);
+  }
+
   function payday(s, x, p) {
     const sk = skillOf(x.C, p);
-    let base = p.salary, note = '';
+    let base = p.salary, note = p.job ? '' : '（無職）';
     if (sk && sk.kind === 'salaryRoll') {
       const r = rollFor(x.seed, 'payday');
       base = Math.round(p.salary * r / 5);
@@ -335,21 +418,75 @@
 
   const PAY_FX = ['pay', 'payRoll', 'payPct'];   // 特技の倍率がかかる支払い
   function applyFx(s, x, p, fx, tags) {
-    const sk = applySkill(x.C, p, { tags: tags || [] });
-    const owe = amt => Math.round(amt * sk.payMul);
+    const sk = applySkill(x.C, p, { tags: tags || [] }), own = skillOf(x.C, p);
+    /* 特技の倍率をかけて、大きな支払いなら保険のカードで半分にする */
+    const owe = amt => {
+      let v = Math.round(amt * sk.payMul);
+      if (v >= x.C.INSURE.min && useItem(s, x, p, 'insure', 'で支払いが半分に（' + v + '万円 → ' + Math.round(v / 2) + '万円）')) v = Math.round(v / 2);
+      return v;
+    };
     fx.forEach(e => {
       switch (e.k) {
         case 'gain': gain(s, x, p, e.amt); break;
         case 'pay': pay(s, x, p, owe(e.amt)); break;
-        case 'gainRoll': gain(s, x, p, e.mul * rollOf(x.rand)); break;
+        case 'gainRoll': {
+          let amt = e.mul * rollOf(x.rand);
+          if (own && own.kind === 'rollGainPlus') { amt = Math.round(amt * own.mul); skillLog(s, x, p); }
+          gain(s, x, p, amt); break;
+        }
         case 'payRoll': pay(s, x, p, owe(e.mul * rollOf(x.rand))); break;
-        case 'skip': p.skip += e.n; break;
+        case 'skip':
+          if (own && own.kind === 'skipFree') { skillLog(s, x, p); break; }
+          p.skip += e.n; break;
         case 'move': moveBy(s, x, p, e.n); break;
         case 'fromAll': others(s, p).forEach(q => { pay(s, x, q, e.amt); gain(s, x, p, e.amt); }); break;
         case 'toAll': others(s, p).forEach(q => { pay(s, x, p, e.amt); gain(s, x, q, e.amt); }); break;
         case 'salary': p.salary = Math.max(0, p.salary + e.amt); break;
         case 'upkeep': p.upkeep += e.amt; break;
         case 'payPct': pay(s, x, p, owe(Math.round(p.cash * e.pct / 100))); break;
+        case 'fromRichest': {
+          const q = richestOther(s, p);
+          if (q) { pay(s, x, q, e.amt); gain(s, x, p, e.amt); log(s, x, p.id, q.name + ' から ' + p.name + ' へ ' + e.amt + '万円', e.amt); }
+          break;
+        }
+        case 'toPoorest': {
+          const q = poorestOther(s, p);
+          if (q) { pay(s, x, p, e.amt); gain(s, x, q, e.amt); log(s, x, p.id, p.name + ' から ' + q.name + ' へ ' + e.amt + '万円', -e.amt); }
+          break;
+        }
+        case 'allPayPct': active(s).forEach(q => pay(s, x, q, Math.round(q.cash * e.pct / 100))); break;
+        case 'swapRichest': {
+          const q = richestOther(s, p);
+          if (q && q.cash > p.cash) { const c = p.cash; p.cash = q.cash; q.cash = c; log(s, x, p.id, p.name + ' と ' + q.name + ' の所持金が入れかわった！'); }
+          else log(s, x, p.id, '入れかわる相手がいなかった');
+          break;
+        }
+        case 'item': drawItem(s, x, p); break;
+        case 'loseItem': {
+          const id = bestItem(x.C, p);
+          if (id) { takeItem(p, id); log(s, x, p.id, p.name + ' はアイテムカード「' + itemById(x.C, id).name + '」を失った'); }
+          else log(s, x, p.id, '失うアイテムカードがなかった');
+          break;
+        }
+        case 'stealItem': {
+          const vs = others(s, p).filter(q => q.items.length);
+          if (!vs.length) { log(s, x, p.id, 'だれもアイテムカードを持っていなかった'); break; }
+          const q = vs[Math.floor(x.rand() * vs.length)], id = q.items[Math.floor(x.rand() * q.items.length)];
+          takeItem(q, id); p.items.push(id);
+          log(s, x, p.id, p.name + ' は ' + q.name + ' からアイテムカード「' + itemById(x.C, id).name + '」をもらった');
+          break;
+        }
+        case 'passItem': {
+          const id = worstItem(x.C, p), os = others(s, p);
+          if (!id || !os.length) { log(s, x, p.id, 'わたすアイテムカードがなかった'); break; }
+          const q = os[Math.floor(x.rand() * os.length)];
+          takeItem(p, id); q.items.push(id);
+          log(s, x, p.id, p.name + ' はアイテムカード「' + itemById(x.C, id).name + '」を ' + q.name + ' に押しつけた');
+          break;
+        }
+        case 'fire': fire(s, x, p, ''); break;
+        case 'rankUp': if (p.job) rankUp(s, x, p, ''); else log(s, x, p.id, '無職なので昇進なし'); break;
+        case 'rankDown': rankDown(s, x, p, ''); break;
         case 'marry': p.married = true; break;
         case 'kid': p.kids++; break;
         case 'pet': p.pets++; break;
@@ -425,7 +562,12 @@
       GATES[cell.kind](s, x, p);
     } else if (cell.t === 'jobchange') {
       log(s, x, p.id, p.name + ' は転職マスに止まった');
-      s.step = { k: 'job', cards: drawJobs(x, p, p.job), change: true };
+      s.step = { k: 'job', cards: drawJobs(s, x, p, p.job), change: true };
+    } else if (cell.t === 'item') {
+      drawItem(s, x, p);
+    } else if (cell.t === 'jinji') {
+      log(s, x, p.id, p.name + ' は人事マスに止まった');
+      jinji(s, x, p);
     } else if (cell.t === 'invest') {
       log(s, x, p.id, p.name + ' は投資マスに止まった');
       s.step = { k: 'invest' };
@@ -439,31 +581,32 @@
     }
   }
 
-  /* 職業のカード3枚。修行した人には修行の職業が必ず1枚入る。exclude は今の職業（転職の時） */
-  function drawJobs(x, p, exclude) {
-    const pool = x.C.JOBS.filter(j => j.id !== exclude);
-    const basic = pool.filter(j => j.tier === 'basic');
-    if (!p.shugyo) return shuffle(basic, x.rand).slice(0, 3).map(j => j.id);
-    const first = shuffle(pool.filter(j => j.tier === 'shugyo'), x.rand)[0];
+  /* 職業のカード3枚。職業は1人1つ：ほかの人が就いている職業は出さない。
+     修行した人には修行の職業が必ず1枚入る（空いていれば）。exclude は今の職業（転職の時） */
+  function drawJobs(s, x, p, exclude) {
+    const taken = new Set(Object.values(s.players).filter(q => q.id !== p.id && q.job).map(q => q.job));
+    const pool = x.C.JOBS.filter(j => j.id !== exclude && !taken.has(j.id));
+    const basic = pool.filter(j => j.tier === 'basic'), master = pool.filter(j => j.tier === 'shugyo');
+    if (!p.shugyo || !master.length) return shuffle(basic, x.rand).slice(0, 3).map(j => j.id);
+    const first = shuffle(master, x.rand)[0];
     const rest = shuffle(pool.filter(j => j !== first), x.rand).slice(0, 2);
     return shuffle([first].concat(rest), x.rand).map(j => j.id);
   }
-  /* 大勝負で賭けられる上限：（現金−借金）の半分を step 単位で切り捨て */
+  /* 大勝負で賭けられる上限：（現金−借金）の maxRatio を step 単位で切り捨て。お金がなくても min までは賭けられる（負けたら借金） */
   function maxBet(C, p) {
     const unit = C.DAINI.step;
-    return Math.floor(Math.max(0, p.cash - p.debt) * C.DAINI.maxRatio / unit) * unit;
+    return Math.max(C.DAINI.min, Math.floor(Math.max(0, p.cash - p.debt) * C.DAINI.maxRatio / unit) * unit);
   }
 
   /* 門（必ず止まる）。選ぶものがある門は step を立てて入力を待つ */
   const GATES = {
-    job(s, x, p) { s.step = { k: 'job', cards: drawJobs(x, p, null) }; },
+    job(s, x, p) { s.step = { k: 'job', cards: drawJobs(s, x, p, null) }; },
     promote(s, x, p) {
+      if (!p.job) { log(s, x, p.id, p.name + ' は無職なので、ここで職業を選び直せる'); rehireStep(s, x, p); return; }
       const r = rollFor(x.seed, 'promote'), sk = skillOf(x.C, p), P = x.C.PROMOTE;
       const line = sk && sk.kind === 'promoteEasy' ? P.easyLine : P.line;
-      if (r >= line) {
-        p.salary += P.amt;
-        log(s, x, p.id, p.name + ' は昇進！（ルーレット ' + r + '）給料 +' + P.amt + '万円');
-      } else log(s, x, p.id, p.name + ' は昇進ならず（ルーレット ' + r + '）');
+      if (r >= line) rankUp(s, x, p, '（ルーレット ' + r + '）');
+      else log(s, x, p.id, p.name + ' は昇進ならず（ルーレット ' + r + '）');
     },
     house(s, x, p) { s.step = { k: 'house', cards: shuffle(x.C.HOUSES, x.rand).slice(0, 3).map(h => h.id) }; },
     settle(s, x, p) {
@@ -531,6 +674,15 @@
     if (voices(s).length) s.step.cands = drawTopics(s, x, kind, 3).map(t => t.id);
     else setTopic(s, x, drawTopics(s, x, kind, 1)[0]);
   }
+  /* 宴会の金額：後半の章ほど倍率（mul）が大きい */
+  function partyPay(C, mul) {
+    const P = C.PARTY.pay, m = v => v * mul;
+    return {
+      kanpai: m(P.kanpai), duel: m(P.duel), seeno: m(P.seeno),
+      question: { ok: m(P.question.ok), pass: m(P.question.pass) }, renai: { ok: m(P.renai.ok), pass: m(P.renai.pass) },
+      custom: { ok: m(P.custom.ok), pass: m(P.custom.pass) }
+    };
+  }
   function partyBonus(s, x, p, ctx) {
     const b = applySkill(x.C, p, ctx).bonus;
     if (b) { skillLog(s, x, p); gain(s, x, p, b); }
@@ -544,19 +696,29 @@
       .sort((i, j) => (dist[s.players[i].pos] - dist[s.players[j].pos]) || (s.order.indexOf(i) - s.order.indexOf(j)));
     return s.goals.filter(id => s.players[id]).concat(rest);
   }
-  /* 最後のお金 ＝ 現金 ＋ 家の売値 ＋ ゴール順のボーナス − 借金×1.1（切り上げ）。同じなら先にゴールした人が上 */
+  /* 最後のお金 ＝ 現金 ＋ 家の売値 ＋ アイテムカード ＋ ゴール順のボーナス − 借金×1.1（切り上げ）。同じなら先にゴールした人が上 */
   function settle(s, x) {
     const M = x.C.MONEY, order = finishOrder(s, x);
     order.forEach((id, i) => {
-      const p = s.players[id];
+      const p = s.players[id], sk = skillOf(x.C, p);
       let house = 0, saleRoll = null;
       if (p.house) {
         saleRoll = rollFor(x.seed, 'sale/' + id);
+        if (sk && sk.kind === 'houseSale') saleRoll = Math.min(ROLL_MAX, saleRoll + sk.plus);
         house = Math.round(p.house.price * x.C.HOUSE_SALE[saleRoll - 1]);
       }
+      /* アイテムカードの鑑定：ルーレットで値段が決まるカードは、ここで回す */
+      const items = (p.items || []).map((iid, k) => {
+        const t = itemById(x.C, iid), roll = t.val != null ? null : rollFor(x.seed, 'item/' + id + '/' + k);
+        let value = itemValue(t, roll);
+        if (sk && sk.kind === 'itemPlus' && value > 0) value = Math.round(value * sk.mul);
+        return { id: iid, roll, value };
+      });
+      const itemSum = items.reduce((t, v) => t + v.value, 0);
       const bonus = M.goalBonus[i] || 0;
-      const repay = Math.ceil(Math.round(p.debt * M.debtRate * 100) / 100);   // 100×1.1 が 110.00000000000001 にならないように
-      p.final = { total: p.cash + house + bonus - repay, parts: { cash: p.cash, house, saleRoll, bonus, repay }, finish: i + 1, rank: 0 };
+      const rate = sk && sk.kind === 'noInterest' ? 1 : M.debtRate;
+      const repay = Math.ceil(Math.round(p.debt * rate * 100) / 100);   // 100×1.1 が 110.00000000000001 にならないように
+      p.final = { total: p.cash + house + itemSum + bonus - repay, parts: { cash: p.cash, house, saleRoll, items, itemSum, bonus, repay }, finish: i + 1, rank: 0 };
     });
     order.slice()
       .sort((i, j) => (s.players[j].final.total - s.players[i].final.total) || (s.players[i].final.finish - s.players[j].final.finish))
@@ -574,7 +736,7 @@
     log(s, x, '', '全員の清算が終わった！');
   }
   /* 途中参加で青春の門より後から始めた人は、最初の番で職業を選ぶ */
-  const needsJob = (s, x, p) => p.late && !p.job && p.pos >= boardX(s, x).board.chapters[0].to;
+  const needsJob = (s, x, p) => p.late && !p.job && !p.jobless && p.pos >= boardX(s, x).board.chapters[0].to;
   function endTurn(s, x) {
     if (s.step && s.step.k !== 'spin') return;   // まだ入力待ち
     s.step = { k: 'spin' };
@@ -586,7 +748,7 @@
       if (q.done) continue;
       if (q.skip > 0) { q.skip--; log(s, x, q.id, q.name + ' は1回休み'); continue; }
       s.turn = i; s.turnNo = (s.turnNo || 0) + 1;
-      if (needsJob(s, x, q)) s.step = { k: 'job', cards: drawJobs(x, q, null), late: true };
+      if (needsJob(s, x, q)) s.step = { k: 'job', cards: drawJobs(s, x, q, null), late: true };
       return;
     }
   }
@@ -651,8 +813,9 @@
       log(s, x, current(s), s.players[current(s)].name + ' は ' + s.players[a.target].name + ' を指名した');
     },
     partyResolve(s, a, x) {
-      const st = s.step, p = s.players[current(s)], r = a.res, PAY = x.C.PARTY.pay;
+      const st = s.step, p = s.players[current(s)], r = a.res, mul = mulAt(boardX(s, x), p);
       if (r.skip) { log(s, x, p.id, '宴会マスはとばした'); resume(s, x); return; }
+      const PAY = partyPay(x.C, mul);
       let done = true;
       switch (st.kind) {
         case 'kanpai':
@@ -663,6 +826,8 @@
           const w = s.players[r.winner], l = s.players[r.winner === p.id ? st.target : p.id];
           log(s, x, w.id, w.name + ' が対決に勝った！ ' + l.name + ' から ' + PAY.duel + '万円', PAY.duel);
           pay(s, x, l, PAY.duel); gain(s, x, w, PAY.duel);
+          const wsk = skillOf(x.C, w);
+          if (wsk && wsk.kind === 'duelBonus') { skillLog(s, x, w); gain(s, x, w, wsk.amt); }
           break;
         }
         case 'seeno': {
@@ -670,7 +835,11 @@
           if (ids.length >= 2) {
             const amt = PAY.seeno * ids.length;
             log(s, x, p.id, ids.length + '人の答えがそろった！ それぞれ +' + amt + '万円', amt);
-            ids.forEach(id => gain(s, x, s.players[id], amt));
+            ids.forEach(id => {
+              const q = s.players[id], qs = skillOf(x.C, q);
+              gain(s, x, q, amt);
+              if (qs && qs.kind === 'seenoBonus') { skillLog(s, x, q); gain(s, x, q, qs.amt); }
+            });
           } else log(s, x, p.id, '答えはそろわなかった');
           break;
         }
@@ -713,10 +882,10 @@
     },
     job(s, a, x) {
       const p = s.players[current(s)], late = s.step.late;
-      if (a.jobId === null) log(s, x, p.id, p.name + ' は今の仕事を続ける');
+      if (a.jobId === null) log(s, x, p.id, p.name + (p.job ? ' は今の仕事を続ける' : ' は無職のまま'));
       else {
         const j = jobById(x.C, a.jobId);
-        p.job = j.id; p.salary = j.salary;
+        p.job = j.id; p.salary = j.salary; p.rank = 0; p.jobless = false;
         log(s, x, p.id, p.name + ' は「' + j.name + '」になった（給料 ' + j.salary + '万円）');
       }
       if (late) { s.step = { k: 'spin' }; return; }   // 途中参加の職業選び：選んだらそのまま自分の番
@@ -835,7 +1004,9 @@
       shakkin: best(ps, p => p.debt),
       yoso: best(voices(s).map(id => s.players[id]), hits),   // 同じ数なら先にゴールした人
       harau: best(ps, p => st(p.id).paid),
-      enkai: best(ps, p => st(p.id).partyOk)
+      enkai: best(ps, p => st(p.id).partyOk),
+      collector: best(ps, p => (p.items || []).length),
+      kubi: best(ps, p => st(p.id).fired || 0)
     };
     return Object.keys(C.TITLES).filter(k => found[k]).map(k => ({
       id: k, name: C.TITLES[k].name, pid: found[k].pid, text: C.TITLES[k].text.replace('{n}', String(found[k].n))
@@ -853,6 +1024,6 @@
 
   root.JinseiRules = {
     VERSION, versionOf, RuleError, rng, rollFor, chapterLen, buildBoard, estimateMinutes, boardOf, newState, apply, canAct, current,
-    autoAction, proxyAction, voices, titles
+    autoAction, proxyAction, voices, titles, partyPay, itemEv
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,7 +8,7 @@
   'use strict';
 
   /* ===== 設定 ===== */
-  const VERSION = 'j1';                  // rules.js・jinsei.html の版と同じ文字にそろえる（rules.js の VERSION を参照）
+  const VERSION = 'j2';                  // rules.js・jinsei.html の版と同じ文字にそろえる（rules.js の VERSION を参照）
   const params = (() => { try { return new URLSearchParams(root.location ? root.location.search : ''); } catch (e) { return new URLSearchParams(''); } })();
   const TEST_BROKER = params.get('broker');
   /* 通信の中継（無料の公開サーバー）。この順に試し、移る時もこの順（最後の次は最初） */
